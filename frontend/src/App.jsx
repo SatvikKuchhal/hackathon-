@@ -1,11 +1,24 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import BrandMark from './components/BrandMark.jsx';
 import LandingPage from './components/LandingPage.jsx';
+import DemoShowcase from './components/DemoShowcase.jsx';
 import VisitorPortal from './components/VisitorPortal.jsx';
 import ManagerPortal from './components/ManagerPortal.jsx';
 import { api, clearToken, getToken, setToken } from './lib/api.js';
 
 export default function App() {
+  const isDemoRoute =
+    typeof window !== 'undefined' &&
+    window.location.pathname.replace(/\/+$/, '') === '/demo';
+
+  if (isDemoRoute) {
+    return <DemoShowcase />;
+  }
+
+  return <AuthenticatedApp />;
+}
+
+function AuthenticatedApp() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
 
