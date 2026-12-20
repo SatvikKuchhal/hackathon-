@@ -13,12 +13,20 @@ Pipeline:
 from __future__ import annotations
 
 import logging
+import os
 import re
 from datetime import datetime, timedelta
 from typing import Any
 
 from guardrails import build_safe_fallback_visit, normalize_and_guard
-from llm_client import LLMClient, LLMUnavailable, available_providers, groq_transcribe
+from llm_client import (
+    LLMClient,
+    LLMUnavailable,
+    _valid_key,
+    available_providers,
+    deepgram_transcribe_diarized,
+    groq_transcribe,
+)
 from prompts import SYSTEM_PROMPT, build_user_prompt
 
 logger = logging.getLogger("fieldnote.ai_pipeline")
@@ -207,9 +215,18 @@ async def analyze_audio(
     content_type: str = "audio/webm",
     role_hint: str | None = None,
 ) -> dict[str, Any]:
-    """Transcribe & extract structured VisitReport from Hinglish audio with fallback chain."""
+    """Transcribe (with optional acoustic diarization) & extract VisitReport.
+
+    Diarization / STT priority:
+    1. If `DEEPGRAM_API_KEY` is configured: real acoustic speaker diarization (`diarize=true`).
+    2. Else Groq `whisper-large-v3-turbo` (`verbose_json` timestamped segments) + LLM turn attribution.
+    3. Else Gemini `gemini-3.5-flash-lite` native audio listening + direct Visitor/Host separation.
+    """
     chain = available_providers()
-    if not chain:
+    dg_key = os.getenv("DEEPGRAM_API_KEY", "").strip()
+    has_dg = _valid_key(dg_key)
+
+    if not chain and not has_dg:
         raise ValueError(
             "Audio transcription needs a free GROQ_API_KEY or GEMINI_API_KEY in backend/.env. "
             "Or send 'transcript' text (e.g. from Browser Web Speech API) for zero-key fallback."
@@ -217,47 +234,83 @@ async def analyze_audio(
 
     last_err: Exception | None = None
     captured_transcript = ""
+    captured_segments: list[dict[str, Any]] = []
+    captured_duration: float | None = None
+    speaker_mode = "inferred"
+
+    if has_dg:
+        try:
+            dg = await deepgram_transcribe_diarized(audio_bytes, content_type, dg_key)
+            captured_transcript = dg["text"]
+            captured_segments = dg["segments"]
+            captured_duration = dg["duration_seconds"]
+            if captured_segments:
+                speaker_mode = "diarized"
+        except Exception as exc:
+            logger.warning("Deepgram diarization failed; falling back to Groq/Gemini: %s", exc)
+            last_err = exc
 
     for provider, api_key in chain:
         try:
             if provider == "groq":
-                transcript = await groq_transcribe(audio_bytes, filename, api_key)
-                if not transcript:
+                if not captured_transcript:
+                    stt = await groq_transcribe(audio_bytes, filename, api_key)
+                    captured_transcript = stt["text"]
+                    captured_segments = stt["segments"]
+                    captured_duration = stt["duration_seconds"]
+                    speaker_mode = "inferred"
+                if not captured_transcript:
                     return build_safe_fallback_visit(
                         transcript="",
                         role_hint=role_hint,
                         reason="Audio appeared silent or unintelligible — please re-record",
                     )
-                captured_transcript = transcript
                 client = LLMClient(provider="groq", api_key=api_key)
-                user_prompt = build_user_prompt(
-                    transcript=transcript,
-                    role_hint=role_hint,
-                    include_transcript_field=False,
-                )
-                parsed, _usage = await client.chat_json(
-                    system_prompt=SYSTEM_PROMPT,
-                    user_prompt=user_prompt,
-                    temperature=0.0,
-                )
-                return normalize_and_guard(parsed, transcript=transcript, role_hint=role_hint)
-
-            if provider == "gemini":
-                client = LLMClient(provider="gemini", api_key=api_key)
                 user_prompt = build_user_prompt(
                     transcript=captured_transcript,
                     role_hint=role_hint,
-                    include_transcript_field=not bool(captured_transcript),
+                    include_transcript_field=False,
+                    segments=captured_segments,
+                    duration_seconds=captured_duration,
                 )
                 parsed, _usage = await client.chat_json(
                     system_prompt=SYSTEM_PROMPT,
                     user_prompt=user_prompt,
                     temperature=0.0,
-                    audio_bytes=None if captured_transcript else audio_bytes,
+                )
+                return normalize_and_guard(
+                    parsed,
+                    transcript=captured_transcript,
+                    role_hint=role_hint,
+                    speaker_mode=speaker_mode,
+                    duration_seconds=captured_duration,
+                )
+
+            if provider == "gemini":
+                client = LLMClient(provider="gemini", api_key=api_key)
+                use_native_audio = not bool(captured_transcript)
+                user_prompt = build_user_prompt(
+                    transcript=captured_transcript,
+                    role_hint=role_hint,
+                    include_transcript_field=use_native_audio,
+                    segments=captured_segments if not use_native_audio else None,
+                    duration_seconds=captured_duration,
+                )
+                parsed, _usage = await client.chat_json(
+                    system_prompt=SYSTEM_PROMPT,
+                    user_prompt=user_prompt,
+                    temperature=0.0,
+                    audio_bytes=audio_bytes if use_native_audio else None,
                     audio_mime_type=content_type or "audio/webm",
                 )
                 final_transcript = str(parsed.get("transcript") or captured_transcript or "").strip()
-                return normalize_and_guard(parsed, transcript=final_transcript, role_hint=role_hint)
+                return normalize_and_guard(
+                    parsed,
+                    transcript=final_transcript,
+                    role_hint=role_hint,
+                    speaker_mode="diarized" if use_native_audio else speaker_mode,
+                    duration_seconds=captured_duration,
+                )
         except (LLMUnavailable, Exception) as exc:
             logger.warning("Provider %s failed during audio analysis: %s", provider, exc)
             last_err = exc

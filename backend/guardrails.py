@@ -9,8 +9,12 @@ import uuid
 from datetime import datetime
 from typing import Any, Iterable
 
+from hosts import make_host_key
+
 VALID_ROLES = {"fmcg", "pharma", "insurance", "general"}
 VALID_SENTIMENTS = {"positive", "neutral", "negative"}
+VALID_SPEAKERS = {"Visitor", "Host", "Unknown"}
+VALID_SPEAKER_MODES = {"diarized", "inferred", "single"}
 
 # Validated against 100 Hinglish/Hindi threads in PitLane AI.
 INJECTION_PATTERNS = [
@@ -81,12 +85,23 @@ def _add_flag(flags: list[str], msg: str) -> None:
         flags.append(msg)
 
 
+def _clean_speaker(raw_speaker: Any) -> str:
+    s = str(raw_speaker or "Unknown").strip().lower()
+    if s in {"visitor", "rep", "salesman", "surveyor", "agent", "speaker 0", "speaker_0"}:
+        return "Visitor"
+    if s in {"host", "client", "owner", "shopkeeper", "doctor", "customer", "speaker 1", "speaker_1"}:
+        return "Host"
+    return "Unknown"
+
+
 def normalize_and_guard(
     raw: dict[str, Any],
     transcript: str,
     role_hint: str | None = None,
+    speaker_mode: str = "inferred",
+    duration_seconds: float | None = None,
 ) -> dict[str, Any]:
-    """Enforce AGENTS.md schema guarantees + deterministic confidence flags."""
+    """Enforce AGENTS.md schema guarantees + host/diarization fields + deterministic flags."""
     now_iso = datetime.now().replace(microsecond=0).isoformat()
     flags = [str(f).strip() for f in (raw.get("confidence_flags") or []) if str(f).strip()]
 
@@ -130,16 +145,40 @@ def normalize_and_guard(
                 "qty": str(entry.get("qty") or "unspecified").strip(),
             })
 
+    host_promises = [str(p).strip() for p in (raw.get("host_promises") or []) if str(p).strip()]
+    visitor_promises = [str(p).strip() for p in (raw.get("visitor_promises") or []) if str(p).strip()]
+    promises = [str(p).strip() for p in (raw.get("promises") or []) if str(p).strip()]
+    if not promises and (host_promises or visitor_promises):
+        promises = host_promises + visitor_promises
+
+    speaker_turns: list[dict[str, str]] = []
+    for turn in raw.get("speaker_turns") or []:
+        if isinstance(turn, dict) and str(turn.get("text") or "").strip():
+            speaker_turns.append({
+                "speaker": _clean_speaker(turn.get("speaker")),
+                "text": str(turn.get("text")).strip(),
+            })
+
+    mode = speaker_mode if speaker_mode in VALID_SPEAKER_MODES else "inferred"
+    if len({t["speaker"] for t in speaker_turns if t["speaker"] in {"Visitor", "Host"}}) <= 1 and mode == "inferred":
+        mode = "single"
+
     return {
         "id": raw.get("id") or f"visit_{uuid.uuid4().hex[:8]}",
         "created_at": raw.get("created_at") or now_iso,
+        "host_key": make_host_key(client_name),
         "role": role,
         "transcript": (transcript or "").strip(),
         "language_detected": str(raw.get("language_detected") or "hinglish").strip().lower(),
         "client_name": client_name,
         "visit_type": str(raw.get("visit_type") or "Field Visit").strip(),
         "summary": str(raw.get("summary") or "Field visit logged from voice note.").strip(),
-        "promises": [str(p).strip() for p in (raw.get("promises") or []) if str(p).strip()],
+        "promises": promises,
+        "host_promises": host_promises,
+        "visitor_promises": visitor_promises,
+        "speaker_turns": speaker_turns,
+        "speaker_mode": mode,
+        "duration_seconds": round(float(duration_seconds), 1) if duration_seconds else None,
         "order_items": order_items,
         "risks_or_objections": [str(r).strip() for r in (raw.get("risks_or_objections") or []) if str(r).strip()],
         "next_action": str(raw.get("next_action")).strip() if raw.get("next_action") else None,
@@ -163,6 +202,9 @@ def build_safe_fallback_visit(
             "visit_type": "Field Visit (Manual Review)",
             "summary": "Voice note captured and saved. Structured extraction could not complete automatically.",
             "promises": [],
+            "host_promises": [],
+            "visitor_promises": [],
+            "speaker_turns": [],
             "order_items": [],
             "risks_or_objections": [],
             "next_action": "Review transcript and confirm details",
@@ -174,4 +216,5 @@ def build_safe_fallback_visit(
         },
         transcript=transcript,
         role_hint=role_hint,
+        speaker_mode="single",
     )

@@ -260,27 +260,101 @@ class LLMClient:
         }
 
 
-async def groq_transcribe(audio_bytes: bytes, filename: str, api_key: str) -> str:
-    """Transcribe Hinglish audio with Groq Whisper + Indian field-visit domain prompt."""
+async def groq_transcribe(audio_bytes: bytes, filename: str, api_key: str) -> dict[str, Any]:
+    """Transcribe short or long (up to ~25 MB / 8+ min) Hinglish audio with Groq Whisper.
+
+    Uses `verbose_json` to return timestamped segments and audio duration so downstream
+    extraction can infer Visitor vs. Host speaker turns across long conversations.
+    """
     domain_hint = (
-        "Hinglish field sales and survey voice note in India. "
-        "Common terms: kirana store, carton, order, cooking oil, atta, GST, UPI, invoice, "
-        "payment pending, discount, competitor, stockist, clinic, doctor, samples, prescription, "
-        "insurance policy, claim ID, survey, RC, FIR, workshop, rupees."
+        "Hinglish field sales and survey conversation in India between a Visitor (rep/surveyor) "
+        "and a Host (shop owner/doctor/claimant). Common terms: kirana store, carton, order, "
+        "cooking oil, atta, GST, UPI, invoice, payment pending, discount, competitor, stockist, "
+        "clinic, doctor, samples, prescription, insurance policy, claim ID, survey, RC, FIR, rupees."
     )
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with httpx.AsyncClient(timeout=90.0) as client:
         resp = await client.post(
             "https://api.groq.com/openai/v1/audio/transcriptions",
             headers={"Authorization": f"Bearer {api_key}"},
             files={"file": (filename or "recording.webm", audio_bytes)},
             data={
                 "model": os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo"),
-                "response_format": "json",
+                "response_format": "verbose_json",
                 "prompt": domain_hint,
             },
         )
         resp.raise_for_status()
-        return str(resp.json().get("text", "")).strip()
+        data = resp.json()
+        raw_segments = data.get("segments") or []
+        segments = [
+            {
+                "start": seg.get("start"),
+                "end": seg.get("end"),
+                "text": str(seg.get("text") or "").strip(),
+            }
+            for seg in raw_segments
+            if str(seg.get("text") or "").strip()
+        ]
+        duration = data.get("duration")
+        return {
+            "text": str(data.get("text") or "").strip(),
+            "duration_seconds": float(duration) if duration is not None else None,
+            "segments": segments,
+        }
+
+
+async def deepgram_transcribe_diarized(
+    audio_bytes: bytes,
+    content_type: str,
+    api_key: str,
+) -> dict[str, Any]:
+    """Optional acoustic speaker diarization plugin via Deepgram Nova-2 (`diarize=true`).
+
+    Activated automatically only when `DEEPGRAM_API_KEY` is set in backend/.env.
+    For zero-key local GPU diarization alternatives, see WhisperX + pyannote.audio.
+    """
+    url = (
+        "https://api.deepgram.com/v1/listen"
+        "?model=nova-2&smart_format=true&diarize=true&detect_language=true&utterances=true"
+    )
+    async with httpx.AsyncClient(timeout=90.0) as client:
+        resp = await client.post(
+            url,
+            headers={
+                "Authorization": f"Token {api_key}",
+                "Content-Type": content_type or "audio/webm",
+            },
+            content=audio_bytes,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+
+    results = data.get("results") or {}
+    utterances = results.get("utterances") or []
+    segments = [
+        {
+            "start": u.get("start"),
+            "end": u.get("end"),
+            "speaker": f"Speaker {u.get('speaker', 0)}",
+            "text": str(u.get("transcript") or "").strip(),
+        }
+        for u in utterances
+        if str(u.get("transcript") or "").strip()
+    ]
+    channels = results.get("channels") or []
+    full_text = ""
+    if channels:
+        alts = channels[0].get("alternatives") or []
+        if alts:
+            full_text = str(alts[0].get("transcript") or "").strip()
+    if not full_text and segments:
+        full_text = " ".join(s["text"] for s in segments)
+    duration = (data.get("metadata") or {}).get("duration")
+    return {
+        "text": full_text,
+        "duration_seconds": float(duration) if duration is not None else None,
+        "segments": segments,
+    }
 
 
 def available_providers() -> list[tuple[str, str]]:

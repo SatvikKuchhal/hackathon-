@@ -11,6 +11,7 @@ from ai_pipeline import (
     build_manager_summary,
     get_active_provider,
 )
+from hosts import attach_previous_visit_context, get_host_by_key, group_visits_by_host
 from storage import delete_visit, list_visits, load_samples, save_visit
 
 load_dotenv()
@@ -66,6 +67,7 @@ async def analyze(
             detail=f"AI provider error ({get_active_provider()}): {exc}",
         ) from exc
 
+    attach_previous_visit_context(visit, list_visits())
     save_visit(visit)
     return visit
 
@@ -73,6 +75,21 @@ async def analyze(
 @app.get("/api/visits")
 def get_visits():
     return {"visits": list_visits()}
+
+
+@app.get("/api/hosts")
+def get_hosts():
+    """Return visited hosts grouped by normalized host_key with timeline & promise rollups."""
+    return {"hosts": group_visits_by_host(list_visits())}
+
+
+@app.get("/api/hosts/{host_key}")
+def get_host_detail(host_key: str):
+    """Return full visit history & re-visit brief for a single host."""
+    host = get_host_by_key(list_visits(), host_key)
+    if not host:
+        raise HTTPException(status_code=404, detail=f"Host '{host_key}' not found.")
+    return host
 
 
 @app.delete("/api/visits/{visit_id}")
