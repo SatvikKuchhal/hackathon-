@@ -504,18 +504,31 @@ async function callGemini(env, userPrompt, audioFile = null) {
       },
     });
   }
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts }],
-      generationConfig: { temperature: 0.0, responseMimeType: "application/json" },
-    }),
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    contents: [{ role: "user", parts }],
+    generationConfig: { temperature: 0.0, responseMimeType: "application/json" },
   });
-  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
-  const data = await res.json();
-  return extractJsonObj(data.candidates[0].content.parts[0].text);
+
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body,
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return extractJsonObj(data.candidates[0].content.parts[0].text);
+    }
+    const errText = (await res.text()).slice(0, 180);
+    lastErr = new Error(`Gemini HTTP ${res.status}: ${errText}`);
+    if (res.status !== 429 && res.status !== 503 && res.status !== 500) {
+      throw lastErr;
+    }
+    await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+  }
+  throw lastErr;
 }
 
 async function handleAnalyze(request, env) {

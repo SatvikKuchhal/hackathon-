@@ -11,7 +11,7 @@ import {
   extractVisitLocally,
 } from './lib/prototypeEngine.js';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 const STORAGE_KEY = 'fieldnote_ai_visits_v1';
 
 export default function App() {
