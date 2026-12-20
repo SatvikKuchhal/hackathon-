@@ -158,20 +158,20 @@ export default function ManagerPortal({ user, onLogout }) {
   return (
     <div className="min-h-screen bg-[#F8F9FB] text-ink-900">
       {/* Header */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-ink-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-ink-200/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandMark size="md" />
             <div className="min-w-0">
               <p className="text-[15px] font-semibold tracking-tight text-ink-900 leading-tight truncate">
                 FieldNote AI
               </p>
-              <p className="text-[11px] text-ink-500 hidden sm:block">Manager Portal</p>
+              <p className="text-[11px] text-ink-500">Manager Portal</p>
             </div>
           </div>
 
-          {/* Nav */}
-          <nav className="inline-flex items-center rounded-xl bg-ink-100 p-1 text-xs font-medium">
+          {/* Desktop Nav */}
+          <nav className="hidden md:inline-flex items-center rounded-xl bg-ink-100 p-1 text-xs font-medium">
             {[
               { id: 'overview', label: 'Overview', icon: LayoutDashboard },
               { id: 'calendar', label: 'Calendar', icon: CalendarDays },
@@ -231,7 +231,7 @@ export default function ManagerPortal({ user, onLogout }) {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:py-8 space-y-5 sm:space-y-6">
         {error && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs sm:text-sm text-rose-800">
             {error}
@@ -352,11 +352,16 @@ export default function ManagerPortal({ user, onLogout }) {
 
             {/* Attention Queue */}
             <div className="grid lg:grid-cols-3 gap-4">
-              <div className="rounded-2xl border border-rose-200/80 bg-white p-5 shadow-subtle space-y-3">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-rose-700 flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  Priority Concerns
-                </h2>
+              <div className="rounded-2xl border border-rose-200/80 bg-white p-4 sm:p-5 shadow-subtle space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-rose-700 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    Priority Concerns
+                  </h2>
+                  <span className="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">
+                    {summary?.priority_risks?.length || 0}
+                  </span>
+                </div>
                 {summary?.priority_risks?.length > 0 ? (
                   <ul className="space-y-2 text-xs sm:text-sm text-ink-700">
                     {summary.priority_risks.map((r, i) => (
@@ -373,11 +378,16 @@ export default function ManagerPortal({ user, onLogout }) {
                 )}
               </div>
 
-              <div className="rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-subtle space-y-3">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Upcoming Follow-ups
-                </h2>
+              <div className="rounded-2xl border border-emerald-200/80 bg-white p-4 sm:p-5 shadow-subtle space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Upcoming Follow-ups
+                  </h2>
+                  <span className="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                    {summary?.upcoming_actions?.length || 0}
+                  </span>
+                </div>
                 {summary?.upcoming_actions?.length > 0 ? (
                   <ul className="space-y-2 text-xs sm:text-sm text-ink-700">
                     {summary.upcoming_actions.map((a, i) => (
@@ -394,11 +404,16 @@ export default function ManagerPortal({ user, onLogout }) {
                 )}
               </div>
 
-              <div className="rounded-2xl border border-ink-200 bg-white p-5 shadow-subtle space-y-3">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-600 flex items-center gap-1.5">
-                  <ClipboardList className="w-3.5 h-3.5 text-brand-700" />
-                  Latest Highlights
-                </h2>
+              <div className="rounded-2xl border border-ink-200 bg-white p-4 sm:p-5 shadow-subtle space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-600 flex items-center gap-1.5">
+                    <ClipboardList className="w-3.5 h-3.5 text-brand-700" />
+                    Latest Highlights
+                  </h2>
+                  <span className="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-ink-100 text-ink-700">
+                    {summary?.highlights?.length || 0}
+                  </span>
+                </div>
                 {summary?.highlights?.length > 0 ? (
                   <ul className="space-y-2 text-xs sm:text-sm text-ink-700">
                     {summary.highlights.map((h, i) => (
@@ -730,6 +745,41 @@ export default function ManagerPortal({ user, onLogout }) {
           </div>
         </div>
       )}
+      {/* Thumb-friendly Mobile Bottom Nav */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-ink-200 shadow-elevated"
+      >
+        <div className="grid grid-cols-4 h-16 max-w-lg mx-auto px-1.5">
+          {[
+            { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+            { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+            { id: 'team', label: 'Team', icon: Users },
+            { id: 'clients', label: 'Clients', icon: Store },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setTab(item.id);
+                  setSearch('');
+                }}
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl my-1 transition ${
+                  active ? 'text-brand-700 bg-brand-50/70' : 'text-ink-500 active:bg-ink-100'
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                <span className={`text-[11px] leading-none ${active ? 'font-semibold' : 'font-medium'}`}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

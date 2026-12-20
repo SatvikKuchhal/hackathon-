@@ -123,23 +123,38 @@ export default function VisitorPortal({ user, onLogout }) {
     });
   }, [hosts, hostFilter, search]);
 
+  const openPromisesTotal = useMemo(
+    () => hosts.reduce((acc, h) => acc + (h.open_promises?.length || 0), 0),
+    [hosts]
+  );
+  const dueSoonTotal = useMemo(
+    () => hosts.filter((h) => isDueSoonOrOverdue(h.due_date)).length,
+    [hosts]
+  );
+
+  const jumpToHosts = (filterId) => {
+    setHostFilter(filterId);
+    setSearch('');
+    setTab('hosts');
+  };
+
   return (
     <div className="min-h-screen bg-[#F8F9FB] text-ink-900">
       {/* Sticky Header */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-ink-200/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-ink-200/80">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandMark size="md" />
             <div className="min-w-0">
               <p className="text-[15px] font-semibold tracking-tight text-ink-900 leading-tight truncate">
                 FieldNote AI
               </p>
-              <p className="text-[11px] text-ink-500 hidden sm:block">Field Agent Workspace</p>
+              <p className="text-[11px] text-ink-500">Field Agent</p>
             </div>
           </div>
 
-          {/* Primary Nav */}
-          <nav className="inline-flex items-center rounded-xl bg-ink-100 p-1 text-xs font-medium">
+          {/* Desktop Primary Nav */}
+          <nav className="hidden md:inline-flex items-center rounded-xl bg-ink-100 p-1 text-xs font-medium">
             <button
               type="button"
               onClick={() => setTab('record')}
@@ -208,19 +223,53 @@ export default function VisitorPortal({ user, onLogout }) {
       </header>
 
       {/* Main */}
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:py-8 space-y-5 sm:space-y-6">
         {tab === 'record' ? (
           <>
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
               <div>
-                <h1 className="text-2xl font-bold tracking-tight text-ink-900">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-ink-900">
                   Hi {user.name.split(' ')[0]}, ready for your next visit?
                 </h1>
-                <p className="text-sm text-ink-500 mt-0.5">
+                <p className="text-xs sm:text-sm text-ink-500 mt-0.5">
                   Record right after you step out and we will organize everything for you.
                 </p>
               </div>
             </div>
+
+            {/* Quick Mobile-Friendly Status Strip */}
+            {hosts.length > 0 && (
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => jumpToHosts('all')}
+                  className="text-left rounded-2xl border border-ink-200 bg-white px-3.5 py-3 shadow-subtle hover:border-brand-400 active:scale-[0.99] transition"
+                >
+                  <p className="text-[11px] font-medium text-ink-500 truncate">Clients</p>
+                  <p className="text-xl font-bold text-ink-900 tabular-nums mt-0.5">{hosts.length}</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => jumpToHosts('promises')}
+                  className="text-left rounded-2xl border border-ink-200 bg-white px-3.5 py-3 shadow-subtle hover:border-emerald-400 active:scale-[0.99] transition"
+                >
+                  <p className="text-[11px] font-medium text-ink-500 truncate">Promises</p>
+                  <p className="text-xl font-bold text-emerald-700 tabular-nums mt-0.5">
+                    {openPromisesTotal}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => jumpToHosts('due')}
+                  className="text-left rounded-2xl border border-ink-200 bg-white px-3.5 py-3 shadow-subtle hover:border-amber-400 active:scale-[0.99] transition"
+                >
+                  <p className="text-[11px] font-medium text-ink-500 truncate">Due Soon</p>
+                  <p className="text-xl font-bold text-amber-700 tabular-nums mt-0.5">
+                    {dueSoonTotal}
+                  </p>
+                </button>
+              </div>
+            )}
 
             <RecorderPanel onAnalyze={handleAnalyze} loading={analyzing} error={error} />
 
@@ -306,14 +355,14 @@ export default function VisitorPortal({ user, onLogout }) {
               </div>
             </div>
 
-            {/* Filter pills */}
-            <div className="flex flex-wrap gap-2">
+            {/* Filter pills — horizontal scroll on mobile */}
+            <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
               {HOST_FILTERS.map((f) => (
                 <button
                   key={f.id}
                   type="button"
                   onClick={() => setHostFilter(f.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition ${
+                  className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-medium border transition ${
                     hostFilter === f.id
                       ? 'bg-ink-900 text-white border-ink-900'
                       : 'bg-white text-ink-600 border-ink-200 hover:border-ink-300'
@@ -435,6 +484,45 @@ export default function VisitorPortal({ user, onLogout }) {
           setTab('record');
         }}
       />
+
+      {/* Thumb-friendly Mobile Bottom Nav */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-ink-200 shadow-elevated"
+      >
+        <div className="grid grid-cols-3 h-16 max-w-md mx-auto px-2">
+          {[
+            { id: 'record', label: 'Record', icon: Mic },
+            { id: 'hosts', label: 'Clients', icon: Store, badge: hosts.length },
+            { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`relative flex flex-col items-center justify-center gap-1 rounded-xl my-1 transition ${
+                  active ? 'text-brand-700 bg-brand-50/70' : 'text-ink-500 active:bg-ink-100'
+                }`}
+              >
+                <span className="relative">
+                  <Icon className="w-5 h-5" />
+                  {item.badge > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-ink-900 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                      {item.badge}
+                    </span>
+                  )}
+                </span>
+                <span className={`text-[11px] leading-none ${active ? 'font-semibold' : 'font-medium'}`}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }
