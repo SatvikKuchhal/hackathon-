@@ -773,6 +773,12 @@ async function callGemini(env, userPrompt, audioFile = null) {
 // ---------------------------------------------------------------------------
 
 async function handleRegister(request, env) {
+  if (String(env.REGISTRATION_OPEN ?? "true").trim().toLowerCase() === "false") {
+    return jsonResp(
+      { detail: "Private beta — new sign-ups are currently closed. Request early access from the team." },
+      403
+    );
+  }
   const body = await request.json().catch(() => ({}));
   const name = String(body.name || "").trim();
   const email = String(body.email || "").trim().toLowerCase();
