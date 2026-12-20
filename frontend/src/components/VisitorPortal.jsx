@@ -17,6 +17,7 @@ import RecorderPanel from './RecorderPanel.jsx';
 import VisitReportView from './VisitReportView.jsx';
 import ClientDetailWindow from './ClientDetailWindow.jsx';
 import ActivityCalendar from './ActivityCalendar.jsx';
+import VisitConfirmSheet from './VisitConfirmSheet.jsx';
 import { RoleBadge, SentimentBadge, TrendBadge } from './StatusBadge.jsx';
 import { api } from '../lib/api.js';
 import { applyVisitsOverlay } from '../lib/localStore.js';
@@ -46,6 +47,7 @@ export default function VisitorPortal({ user, onLogout }) {
   const [hostFilter, setHostFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [drawerHostKey, setDrawerHostKey] = useState(null);
+  const [pendingPreview, setPendingPreview] = useState(null);
 
   const loadWorkspace = useCallback(async () => {
     setLoadingData(true);
@@ -78,9 +80,14 @@ export default function VisitorPortal({ user, onLogout }) {
     setError('');
     setAnalyzing(true);
     try {
-      const created = await api.analyzeVisit({ audioFile, transcript, roleHint });
-      setActiveVisit(created);
-      setVisits((prev) => [created, ...prev]);
+      const res = await api.analyzeVisit({ audioFile, transcript, roleHint, preview: true });
+      if (res?.preview && res?.visit) {
+        setPendingPreview(res);
+        return true;
+      }
+      // Fallback if preview flag wasn't returned
+      setActiveVisit(res);
+      setVisits((prev) => [res, ...prev]);
       const hostsRes = await api.getHosts();
       setHosts(Array.isArray(hostsRes?.hosts) ? hostsRes.hosts : []);
       return true;
@@ -93,6 +100,20 @@ export default function VisitorPortal({ user, onLogout }) {
       return false;
     } finally {
       setAnalyzing(false);
+    }
+  };
+
+  const handleConfirmSaved = async ({ visit: savedVisit }) => {
+    setPendingPreview(null);
+    if (savedVisit) {
+      setActiveVisit(savedVisit);
+      setVisits((prev) => [savedVisit, ...prev]);
+    }
+    try {
+      const hostsRes = await api.getHosts();
+      setHosts(Array.isArray(hostsRes?.hosts) ? hostsRes.hosts : []);
+    } catch {
+      // non-blocking
     }
   };
 
@@ -490,6 +511,12 @@ export default function VisitorPortal({ user, onLogout }) {
           setActiveVisit(visit);
           setTab('record');
         }}
+      />
+
+      <VisitConfirmSheet
+        preview={pendingPreview}
+        onCancel={() => setPendingPreview(null)}
+        onConfirmed={handleConfirmSaved}
       />
 
       {/* Thumb-friendly Mobile Bottom Nav */}

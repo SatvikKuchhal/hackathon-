@@ -9,11 +9,39 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS businesses (
+  id TEXT PRIMARY KEY,
+  business_key TEXT NOT NULL,
+  name TEXT NOT NULL,
+  location TEXT,
+  industry TEXT NOT NULL DEFAULT 'general',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_businesses_key ON businesses(business_key);
+
+CREATE TABLE IF NOT EXISTS contacts (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  designation TEXT,
+  phones_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (business_id) REFERENCES businesses(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_contacts_business ON contacts(business_id);
+
 CREATE TABLE IF NOT EXISTS visits (
   id TEXT PRIMARY KEY,
   visitor_id TEXT NOT NULL,
   visitor_name TEXT NOT NULL,
   created_at TEXT NOT NULL,
+  business_id TEXT,
+  contact_id TEXT,
+  contact_name TEXT,
+  location_spoken TEXT,
+  phone_spoken TEXT,
   host_key TEXT,
   client_name TEXT,
   role TEXT NOT NULL DEFAULT 'general',
@@ -36,9 +64,12 @@ CREATE TABLE IF NOT EXISTS visits (
   follow_up_message_hi_en TEXT DEFAULT '',
   follow_up_message_en TEXT DEFAULT '',
   previous_visit_context_json TEXT,
-  FOREIGN KEY (visitor_id) REFERENCES users(id)
+  FOREIGN KEY (visitor_id) REFERENCES users(id),
+  FOREIGN KEY (business_id) REFERENCES businesses(id),
+  FOREIGN KEY (contact_id) REFERENCES contacts(id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_visits_visitor_created ON visits(visitor_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_visits_host_created ON visits(host_key, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_visits_business_created ON visits(business_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_visits_created ON visits(created_at DESC);

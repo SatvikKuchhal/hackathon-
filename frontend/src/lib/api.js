@@ -96,7 +96,7 @@ export const api = {
 
   me: () => request('/api/auth/me'),
 
-  analyzeVisit: ({ audioFile, transcript, roleHint }) => {
+  analyzeVisit: ({ audioFile, transcript, roleHint, preview = false }) => {
     const form = new FormData();
     if (audioFile) {
       form.append('audio', audioFile);
@@ -106,12 +106,29 @@ export const api = {
     if (roleHint) {
       form.append('role_hint', roleHint);
     }
-    return request('/api/analyze', {
+    const qs = preview ? '?preview=true' : '';
+    return request(`/api/analyze${qs}`, {
       method: 'POST',
       body: form,
       isFormData: true,
     });
   },
+
+  confirmVisit: ({ visit, entity }) =>
+    request('/api/visits/confirm', {
+      method: 'POST',
+      body: { visit, entity },
+    }),
+
+  matchEntity: ({ business_name, contact_name, location, phone }) =>
+    request('/api/match-entity', {
+      method: 'POST',
+      body: { business_name, contact_name, location, phone },
+    }),
+
+  getBusinesses: () => request('/api/businesses'),
+
+  getBusiness: (id) => request(`/api/businesses/${encodeURIComponent(id)}`),
 
   getVisits: (visitorId) => {
     const qs = visitorId ? `?visitor_id=${encodeURIComponent(visitorId)}` : '';

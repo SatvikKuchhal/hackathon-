@@ -133,6 +133,14 @@ Returns `{ "samples": [] }` — mock data wiped.
 
 ---
 
+## 4. Business → Contacts (1..N) → Visits Smart Matching (v2)
+- **`POST /api/analyze?preview=true`** — Extracts visit + runs 3-step smart match (**Phone → Business+Location → Contact inside Business**) WITHOUT committing yet. Returns `{ "preview": true, "visit": {...}, "entity_match": { "business_matches": [...], "recommended_business_id", "contact_matches": [...], "recommended_contact_id", "phone_conflict": {...} | null } }`.
+- **`POST /api/visits/confirm`** — Commits `{ "visit": {...}, "entity": { "business_id", "business_name", "location", "contact_id", "contact_name", "contact_role", "phone" } }` atomically to D1 (`businesses`, `contacts`, `visits`). Appends new phone numbers without overwriting existing ones.
+- **`POST /api/match-entity`** — Live re-match as the agent types a phone number or edits a business/contact name.
+- **`GET /api/businesses`** & **`GET /api/businesses/{id}`** — Role-scoped businesses with nested `contacts[]` (each supporting multiple `phones[]`), `contact_count`, `visit_count`, `sentiment_trend`, `active_risks`, and full `visits[]`.
+
+---
+
 ## 3. Recommended UI Routing (for Frontend Agent)
 - **Logged out:** **Landing Page** (`/`) + Sign In / Create Account (choose `Visitor` or `Manager` role)
 - **Visitor Platform:** Record/Upload Conversation (15s–8m) · My Visited Hosts · Re-visit Host Brief (`GET /api/hosts/{host_key}`) · Visit Report (`speaker_turns`, `host_promises`, `visitor_promises`, WhatsApp follow-up)

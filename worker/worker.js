@@ -35,12 +35,24 @@ RULES:
 2. Final agreed value wins: if speakers revise numbers/dates mid-call (e.g. "20 nahi, 15 carton"), record ONLY the final agreed value.
 3. Separate host_promises vs visitor_promises; also include combined promises[].
 4. speaker_turns: tag turns chronologically as "Visitor", "Host", or "Unknown".
-5. Resolve relative dates (aaj, kal, parso, weekdays) using the 14-day calendar table provided.
-6. Return ONLY valid JSON matching:
+5. Entity extraction (for CRM matching — use null if not clearly spoken, NEVER invent):
+   - business_name: the shop, store, clinic, factory, or company name (e.g. "Kothari Textiles").
+   - contact_name: the individual person met/spoken with (e.g. "Ramesh Kothari", "Suresh ji").
+   - location: area, locality, or city if mentioned (e.g. "Bhiwandi", "Andheri West").
+   - phone: phone/mobile number digits if spoken.
+   - contact_role: "Owner" | "Manager" | "Accountant" | "Doctor" | "Staff" | null.
+   - client_name: prefer business_name (or contact_name if no business name was stated).
+6. Resolve relative dates (aaj, kal, parso, weekdays) using the 14-day calendar table provided.
+7. Return ONLY valid JSON matching:
 {
   "role": "fmcg" | "pharma" | "insurance" | "general",
   "language_detected": "hinglish" | "hindi" | "english",
   "client_name": string | null,
+  "business_name": string | null,
+  "contact_name": string | null,
+  "location": string | null,
+  "phone": string | null,
+  "contact_role": string | null,
   "visit_type": string,
   "summary": string,
   "promises": string[],
@@ -275,6 +287,11 @@ function rowToVisit(row) {
     visitor_id: row.visitor_id,
     visitor_name: row.visitor_name,
     created_at: row.created_at,
+    business_id: row.business_id || null,
+    contact_id: row.contact_id || null,
+    contact_name: row.contact_name || null,
+    location_spoken: row.location_spoken || null,
+    phone_spoken: row.phone_spoken || null,
     host_key: row.host_key,
     role: row.role,
     transcript: row.transcript,
@@ -333,6 +350,393 @@ function makeHostKey(name) {
   return key || null;
 }
 
+// ---------------------------------------------------------------------------
+// Smart 3-Step Entity Matching: Phone -> Business+Location -> Contact
+// ---------------------------------------------------------------------------
+
+const BIZ_NOISE_WORDS = new Set([
+  "the", "and", "store", "stores", "mart", "shop", "pvt", "ltd", "limited",
+  "llp", "co", "company", "inc", "ji", "bhai", "sahab", "enterprises",
+  "traders", "trading", "agencies", "agency", "works", "india",
+]);
+
+function normalizePhone(raw) {
+  const digits = String(raw || "").replace(/\D+/g, "");
+  if (digits.length < 10) return null;
+  return digits.slice(-10);
+}
+
+function tokenizeName(raw, stripNoise = false) {
+  const toks = String(raw || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length > 0 && (!stripNoise || !BIZ_NOISE_WORDS.has(t)));
+  return toks;
+}
+
+function tokenSimilarity(a, b, stripNoise = false) {
+  const ta = tokenizeName(a, stripNoise);
+  const tb = tokenizeName(b, stripNoise);
+  if (!ta.length || !tb.length) return 0;
+  const sa = new Set(ta);
+  const sb = new Set(tb);
+  let overlap = 0;
+  for (const t of sa) if (sb.has(t)) overlap++;
+  const dice = (2 * overlap) / (sa.size + sb.size);
+  const strA = ta.join(" ");
+  const strB = tb.join(" ");
+  if (strA === strB) return 1.0;
+  if (strA.includes(strB) || strB.includes(strA)) return Math.max(dice, 0.84);
+  // Simple plural/singular stemming (textile vs textiles)
+  const stemsA = new Set(ta.map((t) => t.replace(/s$/, "")));
+  const stemsB = new Set(tb.map((t) => t.replace(/s$/, "")));
+  let stemOverlap = 0;
+  for (const t of stemsA) if (stemsB.has(t)) stemOverlap++;
+  const stemDice = (2 * stemOverlap) / (stemsA.size + stemsB.size);
+  return Math.max(dice, stemDice);
+}
+
+function scoreBusinessMatch(spokenName, spokenLocation, biz) {
+  const nameScore = tokenSimilarity(spokenName, biz.name, true);
+  if (nameScore < 0.45) return 0;
+  const locA = String(spokenLocation || "").trim();
+  const locB = String(biz.location || "").trim();
+  let locBonus = 0;
+  if (locA && locB) {
+    const locSim = tokenSimilarity(locA, locB, false);
+    locBonus = locSim >= 0.6 ? 0.2 : -0.18;
+  } else if (locA && !locB) {
+    locBonus = 0.0;
+  }
+  return Math.max(0, Math.min(1, Number((nameScore * 0.85 + (locBonus >= 0 ? 0.15 : 0) + locBonus).toFixed(2))));
+}
+
+async function loadEntitiesSnapshot(env) {
+  const [bizRes, contactRes] = await Promise.all([
+    env.DB.prepare("SELECT id, business_key, name, location, industry, created_at FROM businesses ORDER BY created_at DESC").all(),
+    env.DB.prepare("SELECT id, business_id, name, designation, phones_json, created_at FROM contacts ORDER BY created_at ASC").all(),
+  ]);
+  const businesses = bizRes?.results || [];
+  const contacts = (contactRes?.results || []).map((c) => ({
+    id: c.id,
+    business_id: c.business_id,
+    name: c.name,
+    designation: c.designation || null,
+    phones: safeJsonParse(c.phones_json, []),
+    created_at: c.created_at,
+  }));
+  return { businesses, contacts };
+}
+
+async function computeEntityMatch(env, { business_name, contact_name, location, phone }) {
+  const { businesses, contacts } = await loadEntitiesSnapshot(env);
+  const normPhone = normalizePhone(phone);
+  const cleanBiz = String(business_name || "").trim();
+  const cleanContact = String(contact_name || "").trim();
+  const cleanLoc = String(location || "").trim();
+
+  // Step 0: exact 10-digit phone hit across all contacts
+  let phoneHit = null;
+  if (normPhone) {
+    for (const c of contacts) {
+      if ((c.phones || []).some((p) => normalizePhone(p) === normPhone)) {
+        const parent = businesses.find((b) => b.id === c.business_id);
+        if (parent) {
+          phoneHit = { contact: c, business: parent };
+          break;
+        }
+      }
+    }
+  }
+
+  // Step 1: match business + location
+  const bizCandidates = businesses
+    .map((b) => {
+      let score = cleanBiz ? scoreBusinessMatch(cleanBiz, cleanLoc, b) : 0;
+      if (phoneHit && phoneHit.business.id === b.id) score = 1.0;
+      const bizContacts = contacts.filter((c) => c.business_id === b.id);
+      return {
+        id: b.id,
+        name: b.name,
+        location: b.location || null,
+        industry: b.industry || "general",
+        score,
+        match_reason:
+          phoneHit && phoneHit.business.id === b.id
+            ? "Matched by phone number"
+            : score >= 0.85
+              ? "Exact business & location match"
+              : "Similar business name",
+        contacts: bizContacts.map((c) => ({
+          id: c.id,
+          name: c.name,
+          designation: c.designation,
+          phones: c.phones,
+        })),
+      };
+    })
+    .filter((b) => b.score >= 0.5)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4);
+
+  const topBiz = bizCandidates[0] || null;
+  const recommendedBiz = topBiz && topBiz.score >= 0.72 ? topBiz : null;
+
+  // Step 2: match contact INSIDE the recommended business
+  let contactCandidates = [];
+  if (recommendedBiz) {
+    contactCandidates = recommendedBiz.contacts
+      .map((c) => {
+        let score = cleanContact ? tokenSimilarity(cleanContact, c.name, true) : 0;
+        if (phoneHit && phoneHit.contact.id === c.id) score = 1.0;
+        return { ...c, score: Number(score.toFixed(2)) };
+      })
+      .filter((c) => c.score >= 0.55 || recommendedBiz.contacts.length <= 5)
+      .sort((a, b) => b.score - a.score);
+  }
+
+  const topContact = contactCandidates[0] || null;
+  const recommendedContact = topContact && topContact.score >= 0.72 ? topContact : null;
+
+  // Step 3: phone conflict warning (same phone belongs to a DIFFERENT contact)
+  let phoneConflict = null;
+  if (normPhone && phoneHit) {
+    const differentContact = recommendedContact && phoneHit.contact.id !== recommendedContact.id;
+    const newContactWithExistingPhone = !recommendedContact && cleanContact;
+    if (differentContact || newContactWithExistingPhone) {
+      phoneConflict = {
+        phone: normPhone,
+        existing_contact_id: phoneHit.contact.id,
+        existing_contact_name: phoneHit.contact.name,
+        existing_business_id: phoneHit.business.id,
+        existing_business_name: phoneHit.business.name,
+        message: `This number is already saved under ${phoneHit.contact.name} (${phoneHit.business.name}).`,
+      };
+    }
+  }
+
+  return {
+    normalized_phone: normPhone,
+    business_matches: bizCandidates,
+    recommended_business_id: recommendedBiz ? recommendedBiz.id : null,
+    contact_matches: contactCandidates,
+    recommended_contact_id: recommendedContact ? recommendedContact.id : null,
+    phone_conflict: phoneConflict,
+    suggested_new_business: !recommendedBiz
+      ? { name: cleanBiz || null, location: cleanLoc || null }
+      : null,
+    suggested_new_contact: !recommendedContact && cleanContact
+      ? { name: cleanContact, phone: normPhone }
+      : null,
+  };
+}
+
+async function resolveOrCreateBusinessAndContact(env, {
+  business_id,
+  business_name,
+  location,
+  industry,
+  contact_id,
+  contact_name,
+  contact_role,
+  phone,
+}) {
+  const now = new Date().toISOString().slice(0, 19);
+  const normPhone = normalizePhone(phone);
+  const cleanBizName = String(business_name || "").trim();
+  const cleanLoc = String(location || "").trim() || null;
+  const cleanContactName = String(contact_name || "").trim();
+  const cleanRole = String(contact_role || "").trim() || null;
+
+  let business = null;
+  if (business_id) {
+    business = await env.DB.prepare(
+      "SELECT id, business_key, name, location, industry, created_at FROM businesses WHERE id = ?"
+    )
+      .bind(business_id)
+      .first();
+  }
+
+  if (!business && cleanBizName) {
+    const bizKey = makeHostKey(cleanBizName) || `biz-${crypto.randomUUID().slice(0, 6)}`;
+    // Check existing exact key+location before inserting to prevent accidental duplicates
+    const existing = await env.DB.prepare(
+      "SELECT id, business_key, name, location, industry, created_at FROM businesses WHERE business_key = ?"
+    )
+      .bind(bizKey)
+      .all();
+    const rows = existing?.results || [];
+    business = rows.find((r) => {
+      if (!cleanLoc || !r.location) return true;
+      return tokenSimilarity(cleanLoc, r.location, false) >= 0.7;
+    }) || null;
+
+    if (!business) {
+      business = {
+        id: `biz_${crypto.randomUUID().slice(0, 10)}`,
+        business_key: bizKey,
+        name: cleanBizName,
+        location: cleanLoc,
+        industry: VALID_ROLES.has(industry) ? industry : "general",
+        created_at: now,
+      };
+      await env.DB.prepare(
+        "INSERT INTO businesses (id, business_key, name, location, industry, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      )
+        .bind(business.id, business.business_key, business.name, business.location, business.industry, business.created_at)
+        .run();
+    } else if (cleanLoc && !business.location) {
+      await env.DB.prepare("UPDATE businesses SET location = ? WHERE id = ?")
+        .bind(cleanLoc, business.id)
+        .run();
+      business.location = cleanLoc;
+    }
+  }
+
+  let contact = null;
+  if (business) {
+    if (contact_id) {
+      contact = await env.DB.prepare(
+        "SELECT id, business_id, name, designation, phones_json, created_at FROM contacts WHERE id = ? AND business_id = ?"
+      )
+        .bind(contact_id, business.id)
+        .first();
+    }
+    if (!contact && cleanContactName) {
+      const bizContacts = await env.DB.prepare(
+        "SELECT id, business_id, name, designation, phones_json, created_at FROM contacts WHERE business_id = ?"
+      )
+        .bind(business.id)
+        .all();
+      contact = (bizContacts?.results || []).find(
+        (c) => tokenSimilarity(cleanContactName, c.name, true) >= 0.8
+      ) || null;
+    }
+
+    if (contact) {
+      const phones = safeJsonParse(contact.phones_json, []);
+      if (normPhone && !phones.some((p) => normalizePhone(p) === normPhone)) {
+        phones.push(normPhone);
+        await env.DB.prepare("UPDATE contacts SET phones_json = ? WHERE id = ?")
+          .bind(JSON.stringify(phones), contact.id)
+          .run();
+      }
+      if (cleanRole && !contact.designation) {
+        await env.DB.prepare("UPDATE contacts SET designation = ? WHERE id = ?")
+          .bind(cleanRole, contact.id)
+          .run();
+        contact.designation = cleanRole;
+      }
+      contact.phones = phones;
+    } else if (cleanContactName || normPhone) {
+      const phones = normPhone ? [normPhone] : [];
+      contact = {
+        id: `cnt_${crypto.randomUUID().slice(0, 10)}`,
+        business_id: business.id,
+        name: cleanContactName || "Primary Contact",
+        designation: cleanRole,
+        phones,
+        created_at: now,
+      };
+      await env.DB.prepare(
+        "INSERT INTO contacts (id, business_id, name, designation, phones_json, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      )
+        .bind(contact.id, contact.business_id, contact.name, contact.designation, JSON.stringify(phones), contact.created_at)
+        .run();
+    }
+  }
+
+  return { business, contact, normalizedPhone: normPhone };
+}
+
+async function persistVisitToD1(env, visit) {
+  // Real previous_visit_context from D1 (by business_id first, fallback to host_key)
+  if (visit.business_id || visit.host_key) {
+    const stmt = visit.business_id
+      ? env.DB.prepare(
+          "SELECT created_at, summary, promises_json, risks_json, sentiment, contact_name FROM visits WHERE business_id = ? OR host_key = ? ORDER BY created_at DESC"
+        ).bind(visit.business_id, visit.host_key || "")
+      : env.DB.prepare(
+          "SELECT created_at, summary, promises_json, risks_json, sentiment, contact_name FROM visits WHERE host_key = ? ORDER BY created_at DESC"
+        ).bind(visit.host_key);
+    const priorRows = await stmt.all();
+    const prior = priorRows?.results || [];
+    if (prior.length) {
+      const latest = prior[0];
+      visit.previous_visit_context = {
+        is_revisit: true,
+        visit_number: prior.length + 1,
+        last_visited: latest.created_at,
+        last_contact_name: latest.contact_name || null,
+        last_summary: latest.summary,
+        previous_promises: safeJsonParse(latest.promises_json, []),
+        previous_risks: safeJsonParse(latest.risks_json, []),
+        previous_sentiment: latest.sentiment,
+      };
+    } else {
+      visit.previous_visit_context = {
+        is_revisit: false,
+        visit_number: 1,
+        last_visited: null,
+        last_contact_name: null,
+        last_summary: null,
+        previous_promises: [],
+        previous_risks: [],
+        previous_sentiment: null,
+      };
+    }
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO visits (
+      id, visitor_id, visitor_name, created_at, business_id, contact_id, contact_name,
+      location_spoken, phone_spoken, host_key, client_name, role, visit_type,
+      language_detected, transcript, summary, promises_json, host_promises_json,
+      visitor_promises_json, speaker_turns_json, speaker_mode, duration_seconds,
+      order_items_json, risks_json, next_action, due_date, sentiment,
+      confidence_flags_json, follow_up_message_hi_en, follow_up_message_en,
+      previous_visit_context_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(
+      visit.id,
+      visit.visitor_id,
+      visit.visitor_name,
+      visit.created_at,
+      visit.business_id || null,
+      visit.contact_id || null,
+      visit.contact_name || null,
+      visit.location_spoken || null,
+      visit.phone_spoken || null,
+      visit.host_key,
+      visit.client_name,
+      visit.role,
+      visit.visit_type,
+      visit.language_detected,
+      visit.transcript,
+      visit.summary,
+      JSON.stringify(visit.promises || []),
+      JSON.stringify(visit.host_promises || []),
+      JSON.stringify(visit.visitor_promises || []),
+      JSON.stringify(visit.speaker_turns || []),
+      visit.speaker_mode || "single",
+      visit.duration_seconds ?? null,
+      JSON.stringify(visit.order_items || []),
+      JSON.stringify(visit.risks_or_objections || []),
+      visit.next_action || null,
+      visit.due_date || null,
+      visit.sentiment || "neutral",
+      JSON.stringify(visit.confidence_flags || []),
+      visit.follow_up_message_hi_en || "",
+      visit.follow_up_message_en || "",
+      JSON.stringify(visit.previous_visit_context || null)
+    )
+    .run();
+
+  return visit;
+}
+
 function buildCalendarRef() {
   const now = new Date();
   const lines = [`Reference now: ${now.toISOString()}`];
@@ -387,7 +791,15 @@ function normalizeVisit(raw, transcript, roleHint, user, speakerMode = "inferred
   let sentiment = String(raw.sentiment || "neutral").trim().toLowerCase();
   if (!VALID_SENTIMENTS.has(sentiment)) sentiment = "neutral";
 
-  const clientName = raw.client_name ? String(raw.client_name).trim() : null;
+  const businessName = raw.business_name ? String(raw.business_name).trim() : null;
+  const contactName = raw.contact_name ? String(raw.contact_name).trim() : null;
+  const locationSpoken = raw.location ? String(raw.location).trim() : null;
+  const phoneSpoken = normalizePhone(raw.phone);
+  const contactRole = raw.contact_role ? String(raw.contact_role).trim() : null;
+
+  const clientName = raw.client_name
+    ? String(raw.client_name).trim()
+    : businessName || contactName || null;
   if (!clientName) addFlag("Client name not clearly heard");
 
   let dueDate = raw.due_date ? String(raw.due_date).trim() : null;
@@ -432,7 +844,14 @@ function normalizeVisit(raw, transcript, roleHint, user, speakerMode = "inferred
     visitor_id: user.id,
     visitor_name: user.name,
     created_at: new Date().toISOString().slice(0, 19),
-    host_key: makeHostKey(clientName),
+    business_id: null,
+    contact_id: null,
+    business_name: businessName || clientName,
+    contact_name: contactName,
+    contact_role: contactRole,
+    location_spoken: locationSpoken,
+    phone_spoken: phoneSpoken,
+    host_key: makeHostKey(businessName || clientName),
     role,
     transcript: cleanTranscript,
     language_detected: String(raw.language_detected || "hinglish").toLowerCase(),
@@ -936,80 +1355,144 @@ async function handleAnalyze(request, env, user) {
   }
 
   const visit = normalizeVisit(parsed, capturedTranscript, roleHint, user, speakerMode, capturedDuration);
+  const entityMatch = await computeEntityMatch(env, {
+    business_name: visit.business_name || visit.client_name,
+    contact_name: visit.contact_name,
+    location: visit.location_spoken,
+    phone: visit.phone_spoken,
+  });
 
-  // Compute real previous_visit_context from D1 (scoped to this visitor's or host's history)
-  if (visit.host_key) {
-    const priorRows = await env.DB.prepare(
-      "SELECT created_at, summary, promises_json, risks_json, sentiment FROM visits WHERE host_key = ? ORDER BY created_at DESC"
-    )
-      .bind(visit.host_key)
-      .all();
-    const prior = priorRows?.results || [];
-    if (prior.length) {
-      const latest = prior[0];
-      visit.previous_visit_context = {
-        is_revisit: true,
-        visit_number: prior.length + 1,
-        last_visited: latest.created_at,
-        last_summary: latest.summary,
-        previous_promises: safeJsonParse(latest.promises_json, []),
-        previous_risks: safeJsonParse(latest.risks_json, []),
-        previous_sentiment: latest.sentiment,
-      };
-    } else {
-      visit.previous_visit_context = {
-        is_revisit: false,
-        visit_number: 1,
-        last_visited: null,
-        last_summary: null,
-        previous_promises: [],
-        previous_risks: [],
-        previous_sentiment: null,
-      };
-    }
+  const url = new URL(request.url);
+  const isPreview = url.searchParams.get("preview") === "true" || String(form.get("preview") || "").toLowerCase() === "true";
+  if (isPreview) {
+    return jsonResp({ preview: true, visit, entity_match: entityMatch }, 200);
   }
 
-  await env.DB.prepare(
-    `INSERT INTO visits (
-      id, visitor_id, visitor_name, created_at, host_key, client_name, role, visit_type,
-      language_detected, transcript, summary, promises_json, host_promises_json,
-      visitor_promises_json, speaker_turns_json, speaker_mode, duration_seconds,
-      order_items_json, risks_json, next_action, due_date, sentiment,
-      confidence_flags_json, follow_up_message_hi_en, follow_up_message_en,
-      previous_visit_context_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  )
-    .bind(
-      visit.id,
-      visit.visitor_id,
-      visit.visitor_name,
-      visit.created_at,
-      visit.host_key,
-      visit.client_name,
-      visit.role,
-      visit.visit_type,
-      visit.language_detected,
-      visit.transcript,
-      visit.summary,
-      JSON.stringify(visit.promises),
-      JSON.stringify(visit.host_promises),
-      JSON.stringify(visit.visitor_promises),
-      JSON.stringify(visit.speaker_turns),
-      visit.speaker_mode,
-      visit.duration_seconds,
-      JSON.stringify(visit.order_items),
-      JSON.stringify(visit.risks_or_objections),
-      visit.next_action,
-      visit.due_date,
-      visit.sentiment,
-      JSON.stringify(visit.confidence_flags),
-      visit.follow_up_message_hi_en,
-      visit.follow_up_message_en,
-      JSON.stringify(visit.previous_visit_context)
-    )
-    .run();
+  // Direct commit path (backward compatible): reuse high-confidence match or create cleanly
+  const { business, contact, normalizedPhone } = await resolveOrCreateBusinessAndContact(env, {
+    business_id: entityMatch.recommended_business_id,
+    business_name: visit.business_name || visit.client_name,
+    location: visit.location_spoken,
+    industry: visit.role,
+    contact_id: entityMatch.recommended_contact_id,
+    contact_name: visit.contact_name,
+    contact_role: visit.contact_role,
+    phone: visit.phone_spoken,
+  });
 
+  if (business) {
+    visit.business_id = business.id;
+    visit.business_name = business.name;
+    visit.client_name = business.name;
+    visit.host_key = business.business_key || makeHostKey(business.name);
+    if (business.location && !visit.location_spoken) visit.location_spoken = business.location;
+  }
+  if (contact) {
+    visit.contact_id = contact.id;
+    visit.contact_name = contact.name;
+  }
+  if (normalizedPhone) visit.phone_spoken = normalizedPhone;
+
+  await persistVisitToD1(env, visit);
   return jsonResp(visit, 200);
+}
+
+async function handleConfirmVisit(request, env, user) {
+  const body = await request.json().catch(() => ({}));
+  const rawVisit = body.visit || {};
+  const entity = body.entity || {};
+
+  if (!rawVisit.transcript && !rawVisit.summary) {
+    return jsonResp({ detail: "Missing visit data to confirm." }, 400);
+  }
+
+  const businessName = String(entity.business_name || rawVisit.business_name || rawVisit.client_name || "").trim();
+  const location = String(entity.location || rawVisit.location_spoken || "").trim() || null;
+  const contactName = String(entity.contact_name || rawVisit.contact_name || "").trim() || null;
+  const contactRole = String(entity.contact_role || rawVisit.contact_role || "").trim() || null;
+  const phone = normalizePhone(entity.phone || rawVisit.phone_spoken);
+
+  const { business, contact, normalizedPhone } = await resolveOrCreateBusinessAndContact(env, {
+    business_id: entity.business_id || null,
+    business_name: businessName,
+    location,
+    industry: rawVisit.role || "general",
+    contact_id: entity.contact_id || null,
+    contact_name: contactName,
+    contact_role: contactRole,
+    phone,
+  });
+
+  const visit = {
+    ...rawVisit,
+    id: rawVisit.id || `visit_${crypto.randomUUID().slice(0, 8)}`,
+    visitor_id: user.id,
+    visitor_name: user.name,
+    created_at: rawVisit.created_at || new Date().toISOString().slice(0, 19),
+    business_id: business ? business.id : null,
+    business_name: business ? business.name : businessName || null,
+    contact_id: contact ? contact.id : null,
+    contact_name: contact ? contact.name : contactName,
+    location_spoken: business?.location || location,
+    phone_spoken: normalizedPhone || null,
+    client_name: business ? business.name : businessName || contactName || null,
+    host_key: business ? business.business_key : makeHostKey(businessName || contactName),
+  };
+
+  await persistVisitToD1(env, visit);
+  return jsonResp({ visit, business, contact }, 201);
+}
+
+async function listScopedBusinesses(env, user) {
+  const visits = await listScopedVisits(env, user);
+  const { businesses, contacts } = await loadEntitiesSnapshot(env);
+  const score = { negative: -1, neutral: 0, positive: 1 };
+
+  const results = [];
+  for (const b of businesses) {
+    const bizVisits = visits.filter((v) => v.business_id === b.id || v.host_key === b.business_key);
+    if (user.role !== "manager" && bizVisits.length === 0) continue;
+    const ordered = [...bizVisits].sort((a, z) => String(z.created_at || "").localeCompare(String(a.created_at || "")));
+    const latest = ordered[0] || null;
+    const earliest = ordered[ordered.length - 1] || null;
+    const firstS = earliest ? score[earliest.sentiment] ?? 0 : 0;
+    const lastS = latest ? score[latest.sentiment] ?? 0 : 0;
+    const trend = ordered.length >= 2 ? (lastS > firstS ? "improving" : lastS < firstS ? "declining" : "stable") : "stable";
+    const bizContacts = contacts
+      .filter((c) => c.business_id === b.id)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        designation: c.designation,
+        phones: c.phones,
+        visit_count: ordered.filter((v) => v.contact_id === c.id).length,
+      }));
+    const risks = [];
+    for (const v of ordered) {
+      for (const r of v.risks_or_objections || []) if (!risks.includes(r)) risks.push(r);
+    }
+    results.push({
+      id: b.id,
+      business_key: b.business_key,
+      name: b.name,
+      location: b.location || null,
+      industry: b.industry || "general",
+      contacts: bizContacts,
+      contact_count: bizContacts.length,
+      visit_count: ordered.length,
+      last_visited: latest ? latest.created_at : b.created_at,
+      latest_summary: latest ? latest.summary : null,
+      latest_sentiment: latest ? latest.sentiment : "neutral",
+      sentiment_trend: trend,
+      open_promises: latest ? latest.promises || [] : [],
+      active_risks: risks.slice(0, 6),
+      next_action: latest ? latest.next_action : null,
+      due_date: latest ? latest.due_date : null,
+      missing_info_count: ordered.reduce((acc, v) => acc + (v.confidence_flags || []).length, 0),
+      visits: ordered,
+    });
+  }
+  return results.sort((a, b) => String(b.last_visited || "").localeCompare(String(a.last_visited || "")));
 }
 
 // ---------------------------------------------------------------------------
@@ -1061,6 +1544,34 @@ export default {
 
       if (request.method === "POST" && path === "/api/analyze") {
         return handleAnalyze(request, env, user);
+      }
+
+      if (request.method === "POST" && path === "/api/visits/confirm") {
+        return handleConfirmVisit(request, env, user);
+      }
+
+      if (request.method === "POST" && path === "/api/match-entity") {
+        const body = await request.json().catch(() => ({}));
+        const match = await computeEntityMatch(env, {
+          business_name: body.business_name,
+          contact_name: body.contact_name,
+          location: body.location,
+          phone: body.phone,
+        });
+        return jsonResp(match, 200);
+      }
+
+      if (request.method === "GET" && path === "/api/businesses") {
+        const businesses = await listScopedBusinesses(env, user);
+        return jsonResp({ businesses });
+      }
+
+      if (request.method === "GET" && path.startsWith("/api/businesses/")) {
+        const bizId = decodeURIComponent(path.slice("/api/businesses/".length));
+        const businesses = await listScopedBusinesses(env, user);
+        const found = businesses.find((b) => b.id === bizId || b.business_key === bizId.toLowerCase());
+        if (!found) return jsonResp({ detail: `Business '${bizId}' not found.` }, 404);
+        return jsonResp(found);
       }
 
       if (request.method === "GET" && path === "/api/visits") {
