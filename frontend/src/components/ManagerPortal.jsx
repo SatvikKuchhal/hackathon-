@@ -21,6 +21,7 @@ import BrandMark from './BrandMark.jsx';
 import ClientDetailWindow from './ClientDetailWindow.jsx';
 import ActivityCalendar from './ActivityCalendar.jsx';
 import VisitReportView from './VisitReportView.jsx';
+import GroupedClientQueue from './GroupedClientQueue.jsx';
 import { RoleBadge, SentimentBadge, TrendBadge } from './StatusBadge.jsx';
 import { api } from '../lib/api.js';
 import { applyVisitsOverlay } from '../lib/localStore.js';
@@ -351,85 +352,38 @@ export default function ManagerPortal({ user, onLogout }) {
               )}
             </div>
 
-            {/* Attention Queue */}
-            <div className="grid lg:grid-cols-3 gap-4">
-              <div className="rounded-2xl border border-rose-200/80 bg-white p-4 sm:p-5 shadow-subtle space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-rose-700 flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    Priority Concerns
-                  </h2>
-                  <span className="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">
-                    {summary?.priority_risks?.length || 0}
-                  </span>
-                </div>
-                {summary?.priority_risks?.length > 0 ? (
-                  <ul className="space-y-2 text-xs sm:text-sm text-ink-700">
-                    {summary.priority_risks.map((r, i) => (
-                      <li
-                        key={i}
-                        className="pb-2 border-b border-ink-100 last:border-0 last:pb-0 leading-relaxed"
-                      >
-                        {r}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-xs text-ink-400">No urgent concerns flagged across visits.</p>
-                )}
-              </div>
+            {/* Attention Queue (Grouped by client with collapsible dropdowns) */}
+            <div className="grid lg:grid-cols-3 gap-4 items-start">
+              <GroupedClientQueue
+                title="Priority Concerns"
+                icon={AlertTriangle}
+                tone="rose"
+                items={summary?.priority_risks || []}
+                emptyText="No urgent concerns flagged across visits."
+                hosts={hosts}
+                onOpenClient={(key) => setDrawerHostKey(key)}
+              />
 
-              <div className="rounded-2xl border border-emerald-200/80 bg-white p-4 sm:p-5 shadow-subtle space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Upcoming Follow-ups
-                  </h2>
-                  <span className="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                    {summary?.upcoming_actions?.length || 0}
-                  </span>
-                </div>
-                {summary?.upcoming_actions?.length > 0 ? (
-                  <ul className="space-y-2 text-xs sm:text-sm text-ink-700">
-                    {summary.upcoming_actions.map((a, i) => (
-                      <li
-                        key={i}
-                        className="pb-2 border-b border-ink-100 last:border-0 last:pb-0 leading-relaxed"
-                      >
-                        {a}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-xs text-ink-400">No follow-ups queued right now.</p>
-                )}
-              </div>
+              <GroupedClientQueue
+                title="Upcoming Follow-ups"
+                icon={CheckCircle2}
+                tone="emerald"
+                items={summary?.upcoming_actions || []}
+                emptyText="No follow-ups queued right now."
+                hosts={hosts}
+                onOpenClient={(key) => setDrawerHostKey(key)}
+              />
 
-              <div className="rounded-2xl border border-ink-200 bg-white p-4 sm:p-5 shadow-subtle space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-600 flex items-center gap-1.5">
-                    <ClipboardList className="w-3.5 h-3.5 text-brand-700" />
-                    Latest Highlights
-                  </h2>
-                  <span className="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-ink-100 text-ink-700">
-                    {summary?.highlights?.length || 0}
-                  </span>
-                </div>
-                {summary?.highlights?.length > 0 ? (
-                  <ul className="space-y-2 text-xs sm:text-sm text-ink-700">
-                    {summary.highlights.map((h, i) => (
-                      <li
-                        key={i}
-                        className="pb-2 border-b border-ink-100 last:border-0 last:pb-0 leading-relaxed"
-                      >
-                        {h}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-xs text-ink-400">No highlights recorded yet.</p>
-                )}
-              </div>
+              <GroupedClientQueue
+                title="Latest Highlights"
+                icon={ClipboardList}
+                iconClassName="text-brand-700"
+                tone="neutral"
+                items={summary?.highlights || []}
+                emptyText="No highlights recorded yet."
+                hosts={hosts}
+                onOpenClient={(key) => setDrawerHostKey(key)}
+              />
             </div>
 
             {/* All Team Visits Table */}
