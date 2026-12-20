@@ -665,6 +665,10 @@ export default {
       return jsonResp(buildManagerSummary(memoryVisits));
     }
 
+    if (!path.startsWith("/api/") && path !== "/health" && env.ASSETS) {
+      return env.ASSETS.fetch(request);
+    }
+
     return jsonResp({ detail: "Not found" }, 404);
   },
 };
