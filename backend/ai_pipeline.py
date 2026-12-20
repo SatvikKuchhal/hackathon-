@@ -1,107 +1,37 @@
+"""FieldNote AI pipeline — PitLane AI architecture adapted for voice notes.
+
+Pipeline:
+1. Audio -> Hinglish transcript via Groq `whisper-large-v3-turbo` (with domain prompt hint)
+   or single-call Gemini (`gemini-3.5-flash-lite`) audio -> JSON.
+2. Transcript -> single-shot structured JSON via `LLMClient` (`_Gate` 429 limiter,
+   `Retry-After` backoff, hard time budget) + 14-day Hinglish calendar reference.
+3. Deterministic `guardrails.normalize_and_guard()` enforces AGENTS.md schema,
+   validates ISO dates, flags missing amounts/client names, and detects injections.
+4. Automatic provider fallback (primary -> secondary -> deterministic local fallback)
+   so live demos never crash with HTTP 500/502.
+"""
 from __future__ import annotations
 
-import base64
-import json
-import os
+import logging
 import re
-import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-import httpx
+from guardrails import build_safe_fallback_visit, normalize_and_guard
+from llm_client import LLMClient, LLMUnavailable, available_providers, groq_transcribe
+from prompts import SYSTEM_PROMPT, build_user_prompt
 
-from schemas import VisitReport
-
-SYSTEM_PROMPT = """You are FieldNote AI, an assistant for Indian field sales reps, pharma reps, and insurance surveyors.
-You receive a messy mixed Hindi + English (Hinglish) field-visit voice note transcript.
-Extract a strictly grounded JSON object matching this exact schema (no markdown, no explanation):
-{
-  "role": "fmcg" | "pharma" | "insurance" | "general",
-  "language_detected": "hinglish" | "hindi" | "english",
-  "client_name": string | null,
-  "visit_type": string,
-  "summary": string,
-  "promises": string[],
-  "order_items": [{"item": string, "qty": string}],
-  "risks_or_objections": string[],
-  "next_action": string | null,
-  "due_date": "YYYY-MM-DD" | null,
-  "sentiment": "positive" | "neutral" | "negative",
-  "confidence_flags": string[],
-  "follow_up_message_hi_en": string,
-  "follow_up_message_en": string
-}
-
-Rules:
-- NEVER hallucinate amounts, dates, or policy numbers. Use null and add a short warning to confidence_flags if missing/unclear.
-- Keep summary concise (1-2 clear sentences suitable for a manager).
-- Make follow_up_message_hi_en polite, warm, natural WhatsApp Hinglish.
-- Make follow_up_message_en clear, concise professional English.
-- Today's date is {today}. Resolve relative dates like "next Friday" or "kal" carefully only when unambiguous.
-"""
+logger = logging.getLogger("fieldnote.ai_pipeline")
 
 
 def get_active_provider() -> str:
-    preferred = os.getenv("AI_PROVIDER", "groq").strip().lower()
-    if preferred == "gemini" and _valid_key(os.getenv("GEMINI_API_KEY")):
-        return "gemini"
-    if _valid_key(os.getenv("GROQ_API_KEY")):
-        return "groq"
-    if _valid_key(os.getenv("GEMINI_API_KEY")):
-        return "gemini"
-    return "local-fallback"
-
-
-def _valid_key(key: str | None) -> bool:
-    if not key:
-        return False
-    return not key.startswith("your_") and len(key.strip()) > 10
-
-
-def _build_visit(data: dict[str, Any], transcript: str, role_hint: str | None = None) -> dict[str, Any]:
-    now = datetime.now().replace(microsecond=0).isoformat()
-    sentiment = str(data.get("sentiment", "neutral")).lower()
-    if sentiment not in {"positive", "neutral", "negative"}:
-        sentiment = "neutral"
-
-    role = str(data.get("role") or role_hint or "general").lower()
-    if role not in {"fmcg", "pharma", "insurance", "general"}:
-        role = "general"
-
-    report = VisitReport(
-        id=f"visit_{uuid.uuid4().hex[:8]}",
-        created_at=now,
-        role=role,  # type: ignore[arg-type]
-        transcript=transcript.strip(),
-        language_detected=str(data.get("language_detected") or "hinglish"),
-        client_name=data.get("client_name") or None,
-        visit_type=str(data.get("visit_type") or "Field Visit"),
-        summary=str(data.get("summary") or "Field visit logged from voice note."),
-        promises=list(data.get("promises") or []),
-        order_items=list(data.get("order_items") or []),
-        risks_or_objections=list(data.get("risks_or_objections") or []),
-        next_action=data.get("next_action") or None,
-        due_date=data.get("due_date") or None,
-        sentiment=sentiment,  # type: ignore[arg-type]
-        confidence_flags=list(data.get("confidence_flags") or []),
-        follow_up_message_hi_en=str(data.get("follow_up_message_hi_en") or ""),
-        follow_up_message_en=str(data.get("follow_up_message_en") or ""),
-    )
-    return report.model_dump()
-
-
-def _parse_json_loose(raw: str) -> dict[str, Any]:
-    raw = raw.strip()
-    raw = re.sub(r"^```(?:json)?\s*", "", raw)
-    raw = re.sub(r"\s*```$", "", raw)
-    return json.loads(raw)
+    chain = available_providers()
+    return chain[0][0] if chain else "local-fallback"
 
 
 def _infer_due_date(text: str) -> str | None:
     lower = text.lower()
     today = datetime.now().date()
-    if re.search(r"\b(kal|tomorrow)\b", lower):
-        return (today + timedelta(days=1)).isoformat()
     weekdays = {
         "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
         "friday": 4, "saturday": 5, "sunday": 6,
@@ -112,12 +42,22 @@ def _infer_due_date(text: str) -> str | None:
             if delta == 0 or f"next {name}" in lower:
                 delta += 7
             return (today + timedelta(days=delta)).isoformat()
+    if re.search(r"\b(parso|day after tomorrow)\b", lower):
+        return (today + timedelta(days=2)).isoformat()
+    if re.search(r"\b(kal|tomorrow)\b", lower):
+        return (today + timedelta(days=1)).isoformat()
+    if re.search(r"\b(aaj|today)\b", lower):
+        return today.isoformat()
     return None
 
 
-def _local_fallback_extract(transcript: str, role_hint: str | None = None) -> dict[str, Any]:
-    """Deterministic zero-key Hinglish extractor used when no API key is configured."""
-    text = transcript.strip()
+def _local_fallback_extract(
+    transcript: str,
+    role_hint: str | None = None,
+    note: str = "Generated via local fallback (add GROQ_API_KEY or GEMINI_API_KEY for LLM accuracy)",
+) -> dict[str, Any]:
+    """Deterministic zero-key Hinglish extractor for offline/fallback safety."""
+    text = (transcript or "").strip()
     lower = text.lower()
 
     role = role_hint if role_hint in {"fmcg", "pharma", "insurance", "general"} else "general"
@@ -174,13 +114,9 @@ def _local_fallback_extract(transcript: str, role_hint: str | None = None) -> di
             break
 
     flags: list[str] = []
-    if not client_name:
-        flags.append("Client name not clearly detected")
-    if "payment" in lower and not re.search(r"(?:₹|rs\.?|inr|\brupaye\b|\brupees\b|\d{3,})", lower):
-        flags.append("Payment amount not mentioned")
     if not due_date and any(k in lower for k in ["payment", "follow", "pending", "next", "baad"]):
         flags.append("Exact due date not specified")
-    flags.append("Generated via local fallback (add GROQ_API_KEY or GEMINI_API_KEY for LLM accuracy)")
+    flags.append(note)
 
     neg_hits = sum(1 for k in ["angry", "cancel", "refund", "complaint", "bad", "dispute", "hold"] if k in lower)
     pos_hits = sum(1 for k in ["order", "positive", "accha", "confirm", "agreed", "happy", "repeat", "done"] if k in lower)
@@ -213,7 +149,7 @@ def _local_fallback_extract(transcript: str, role_hint: str | None = None) -> di
         f"{'Next step: ' + next_action + '.' if next_action else 'We will follow up shortly.'}"
     )
 
-    return _build_visit(
+    return normalize_and_guard(
         {
             "role": role,
             "language_detected": "hinglish",
@@ -235,90 +171,34 @@ def _local_fallback_extract(transcript: str, role_hint: str | None = None) -> di
     )
 
 
-async def _groq_transcribe(audio_bytes: bytes, filename: str, api_key: str) -> str:
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        resp = await client.post(
-            "https://api.groq.com/openai/v1/audio/transcriptions",
-            headers={"Authorization": f"Bearer {api_key}"},
-            files={"file": (filename or "recording.webm", audio_bytes)},
-            data={"model": "whisper-large-v3-turbo", "response_format": "json"},
-        )
-        resp.raise_for_status()
-        return str(resp.json().get("text", "")).strip()
-
-
-async def _groq_extract(transcript: str, role_hint: str | None, api_key: str) -> dict[str, Any]:
-    today = datetime.now().date().isoformat()
-    user_msg = f"Role hint: {role_hint or 'auto'}\nTranscript:\n{transcript}"
-    async with httpx.AsyncClient(timeout=45.0) as client:
-        resp = await client.post(
-            "https://api.groq.com/openai/v1/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={
-                "model": "llama-3.3-70b-versatile",
-                "temperature": 0.1,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT.format(today=today)},
-                    {"role": "user", "content": user_msg},
-                ],
-            },
-        )
-        resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"]
-        return _parse_json_loose(content)
-
-
-async def _gemini_analyze(
-    api_key: str,
-    transcript: str | None = None,
-    audio_bytes: bytes | None = None,
-    mime_type: str = "audio/webm",
-    role_hint: str | None = None,
-) -> tuple[str, dict[str, Any]]:
-    today = datetime.now().date().isoformat()
-    parts: list[dict[str, Any]] = [
-        {"text": SYSTEM_PROMPT.format(today=today) + f"\nAlso include a top-level field \"transcript\" with the exact Hinglish transcript.\nRole hint: {role_hint or 'auto'}"}
-    ]
-    if audio_bytes:
-        parts.append(
-            {
-                "inline_data": {
-                    "mime_type": mime_type or "audio/webm",
-                    "data": base64.b64encode(audio_bytes).decode("ascii"),
-                }
-            }
-        )
-    elif transcript:
-        parts.append({"text": f"Transcript:\n{transcript}"})
-
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        resp = await client.post(
-            url,
-            json={
-                "contents": [{"parts": parts}],
-                "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
-            },
-        )
-        resp.raise_for_status()
-        raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-        parsed = _parse_json_loose(raw)
-        final_transcript = str(parsed.get("transcript") or transcript or "").strip()
-        return final_transcript, parsed
-
-
 async def analyze_transcript(transcript: str, role_hint: str | None = None) -> dict[str, Any]:
-    provider = get_active_provider()
-    if provider == "groq":
-        api_key = os.getenv("GROQ_API_KEY", "").strip()
-        data = await _groq_extract(transcript, role_hint, api_key)
-        return _build_visit(data, transcript=transcript, role_hint=role_hint)
-    if provider == "gemini":
-        api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        final_transcript, data = await _gemini_analyze(api_key, transcript=transcript, role_hint=role_hint)
-        return _build_visit(data, transcript=final_transcript or transcript, role_hint=role_hint)
-    return _local_fallback_extract(transcript, role_hint=role_hint)
+    """Extract structured VisitReport from transcript with provider fallback + guardrails."""
+    clean_text = (transcript or "").strip()
+    chain = available_providers()
+    if not chain:
+        return _local_fallback_extract(clean_text, role_hint=role_hint)
+
+    last_err: Exception | None = None
+    for provider, api_key in chain:
+        try:
+            client = LLMClient(provider=provider, api_key=api_key)
+            user_prompt = build_user_prompt(
+                transcript=clean_text,
+                role_hint=role_hint,
+                include_transcript_field=False,
+            )
+            parsed, _usage = await client.chat_json(
+                system_prompt=SYSTEM_PROMPT,
+                user_prompt=user_prompt,
+                temperature=0.0,
+            )
+            return normalize_and_guard(parsed, transcript=clean_text, role_hint=role_hint)
+        except (LLMUnavailable, Exception) as exc:
+            logger.warning("Provider %s failed during transcript extraction: %s", provider, exc)
+            last_err = exc
+
+    note = f"All LLM providers unavailable ({last_err}); used deterministic fallback"
+    return _local_fallback_extract(clean_text, role_hint=role_hint, note=note)
 
 
 async def analyze_audio(
@@ -327,22 +207,69 @@ async def analyze_audio(
     content_type: str = "audio/webm",
     role_hint: str | None = None,
 ) -> dict[str, Any]:
-    provider = get_active_provider()
-    if provider == "groq":
-        api_key = os.getenv("GROQ_API_KEY", "").strip()
-        transcript = await _groq_transcribe(audio_bytes, filename, api_key)
-        data = await _groq_extract(transcript, role_hint, api_key)
-        return _build_visit(data, transcript=transcript, role_hint=role_hint)
-    if provider == "gemini":
-        api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        transcript, data = await _gemini_analyze(
-            api_key, audio_bytes=audio_bytes, mime_type=content_type, role_hint=role_hint
+    """Transcribe & extract structured VisitReport from Hinglish audio with fallback chain."""
+    chain = available_providers()
+    if not chain:
+        raise ValueError(
+            "Audio transcription needs a free GROQ_API_KEY or GEMINI_API_KEY in backend/.env. "
+            "Or send 'transcript' text (e.g. from Browser Web Speech API) for zero-key fallback."
         )
-        return _build_visit(data, transcript=transcript, role_hint=role_hint)
-    raise ValueError(
-        "Audio transcription needs a free GROQ_API_KEY or GEMINI_API_KEY in backend/.env. "
-        "Or send 'transcript' text (e.g. from Browser Web Speech API) for zero-key fallback."
-    )
+
+    last_err: Exception | None = None
+    captured_transcript = ""
+
+    for provider, api_key in chain:
+        try:
+            if provider == "groq":
+                transcript = await groq_transcribe(audio_bytes, filename, api_key)
+                if not transcript:
+                    return build_safe_fallback_visit(
+                        transcript="",
+                        role_hint=role_hint,
+                        reason="Audio appeared silent or unintelligible — please re-record",
+                    )
+                captured_transcript = transcript
+                client = LLMClient(provider="groq", api_key=api_key)
+                user_prompt = build_user_prompt(
+                    transcript=transcript,
+                    role_hint=role_hint,
+                    include_transcript_field=False,
+                )
+                parsed, _usage = await client.chat_json(
+                    system_prompt=SYSTEM_PROMPT,
+                    user_prompt=user_prompt,
+                    temperature=0.0,
+                )
+                return normalize_and_guard(parsed, transcript=transcript, role_hint=role_hint)
+
+            if provider == "gemini":
+                client = LLMClient(provider="gemini", api_key=api_key)
+                user_prompt = build_user_prompt(
+                    transcript=captured_transcript,
+                    role_hint=role_hint,
+                    include_transcript_field=not bool(captured_transcript),
+                )
+                parsed, _usage = await client.chat_json(
+                    system_prompt=SYSTEM_PROMPT,
+                    user_prompt=user_prompt,
+                    temperature=0.0,
+                    audio_bytes=None if captured_transcript else audio_bytes,
+                    audio_mime_type=content_type or "audio/webm",
+                )
+                final_transcript = str(parsed.get("transcript") or captured_transcript or "").strip()
+                return normalize_and_guard(parsed, transcript=final_transcript, role_hint=role_hint)
+        except (LLMUnavailable, Exception) as exc:
+            logger.warning("Provider %s failed during audio analysis: %s", provider, exc)
+            last_err = exc
+
+    if captured_transcript:
+        return _local_fallback_extract(
+            captured_transcript,
+            role_hint=role_hint,
+            note=f"STT succeeded; LLM extraction fell back locally ({last_err})",
+        )
+
+    raise RuntimeError(f"All configured AI providers failed for audio analysis: {last_err}")
 
 
 def build_manager_summary(visits: list[dict[str, Any]]) -> dict[str, Any]:
