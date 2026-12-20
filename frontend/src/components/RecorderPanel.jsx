@@ -12,6 +12,7 @@ import {
   Loader2,
   AlertCircle,
   MessageSquareText,
+  MapPin,
 } from 'lucide-react';
 import { ROLE_OPTIONS, formatTimer } from '../lib/format.js';
 
@@ -341,6 +342,22 @@ export default function RecorderPanel({ onAnalyze, loading, error }) {
       </div>
 
       <div className="p-5 sm:p-6 space-y-5">
+        {/* Helpful speaking instruction */}
+        <div className="flex items-start gap-3 rounded-xl border border-brand-200/80 bg-brand-50/55 px-4 py-3">
+          <div className="w-7 h-7 rounded-lg bg-brand-100 text-brand-800 flex items-center justify-center shrink-0 mt-0.5">
+            <MapPin className="w-4 h-4" />
+          </div>
+          <div className="text-xs leading-relaxed text-ink-700">
+            <p className="font-semibold text-brand-900">
+              Before you speak: say the full store name and location
+            </p>
+            <p className="mt-0.5 text-ink-600">
+              For example: <span className="font-medium text-ink-800">“Sharma General Store, Sector 18 market”</span> or{' '}
+              <span className="font-medium text-ink-800">“Dr. Mehta Clinic, MG Road”</span>. This helps save every visit under the right client so you and your manager don&apos;t mix up two shops with the same name.
+            </p>
+          </div>
+        </div>
+
         {error && (
           <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs sm:text-sm text-rose-800">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />

@@ -23,6 +23,7 @@ import ActivityCalendar from './ActivityCalendar.jsx';
 import VisitReportView from './VisitReportView.jsx';
 import { RoleBadge, SentimentBadge, TrendBadge } from './StatusBadge.jsx';
 import { api } from '../lib/api.js';
+import { applyVisitsOverlay } from '../lib/localStore.js';
 import {
   formatDateShort,
   formatRelativeDate,
@@ -59,7 +60,7 @@ export default function ManagerPortal({ user, onLogout }) {
           api.getVisitors(),
         ]);
         setSummary(summaryRes || null);
-        setVisits(Array.isArray(visitsRes?.visits) ? visitsRes.visits : []);
+        setVisits(applyVisitsOverlay(Array.isArray(visitsRes?.visits) ? visitsRes.visits : []));
         setHosts(Array.isArray(hostsRes?.hosts) ? hostsRes.hosts : []);
         setVisitors(Array.isArray(visitorsRes?.visitors) ? visitorsRes.visitors : []);
       } catch (err) {
@@ -737,6 +738,12 @@ export default function ManagerPortal({ user, onLogout }) {
               visit={modalVisit}
               showVisitorName
               onDelete={handleDeleteVisit}
+              onVisitUpdated={(updated) => {
+                setModalVisit(updated);
+                setVisits((prev) =>
+                  prev.map((v) => (v.id === updated.id ? updated : v))
+                );
+              }}
               onOpenHost={(key) => {
                 setModalVisit(null);
                 setDrawerHostKey(key);

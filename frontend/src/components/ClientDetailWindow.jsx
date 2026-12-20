@@ -15,6 +15,8 @@ import {
   ChevronUp,
   Package,
   MessageSquareText,
+  Phone,
+  MessageCircle,
 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import ActivityCalendar from './ActivityCalendar.jsx';
@@ -25,6 +27,15 @@ import {
   formatDuration,
   formatSpeakerMode,
 } from '../lib/format.js';
+import {
+  applyVisitsOverlay,
+  buildTelUrl,
+  buildWhatsAppUrl,
+  getClientPhone,
+  isPromiseDone,
+  saveClientPhone,
+  togglePromiseDone,
+} from '../lib/localStore.js';
 
 export default function ClientDetailWindow({
   hostKey,
@@ -38,6 +49,11 @@ export default function ClientDetailWindow({
   const [activeTab, setActiveTab] = useState('overview'); // overview | calendar
   const [expandedIds, setExpandedIds] = useState({});
   const [rawIds, setRawIds] = useState({});
+  const [phone, setPhone] = useState('');
+  const [editingPhone, setEditingPhone] = useState(false);
+  const [phoneDraft, setPhoneDraft] = useState('');
+  const [, setTick] = useState(0);
+  const bump = () => setTick((t) => t + 1);
 
   useEffect(() => {
     if (!hostKey) return;
@@ -47,6 +63,10 @@ export default function ClientDetailWindow({
     setActiveTab('overview');
     setExpandedIds({});
     setRawIds({});
+    const savedPhone = getClientPhone(hostKey);
+    setPhone(savedPhone);
+    setPhoneDraft(savedPhone);
+    setEditingPhone(false);
 
     api
       .getHost(hostKey)
@@ -82,8 +102,18 @@ export default function ClientDetailWindow({
 
   if (!hostKey) return null;
 
-  const visits = Array.isArray(host?.visits) ? host.visits : [];
+  const visits = applyVisitsOverlay(Array.isArray(host?.visits) ? host.visits : []);
   const latestVisit = visits[0] || null;
+  const handleSavePhone = () => {
+    const saved = saveClientPhone(hostKey, phoneDraft);
+    setPhone(saved);
+    setEditingPhone(false);
+  };
+  const waHref = buildWhatsAppUrl(
+    phone,
+    latestVisit?.follow_up_message_hi_en || `Namaste ${host?.host_name || ''}, following up on our recent visit.`
+  );
+  const telHref = buildTelUrl(phone);
   const hostPromises =
     Array.isArray(host?.host_promises) && host.host_promises.length > 0
       ? host.host_promises
@@ -148,6 +178,71 @@ export default function ClientDetailWindow({
                       <Users className="w-3.5 h-3.5 text-ink-400" />
                       {host.visitors.join(', ')}
                     </span>
+                  )}
+                </div>
+              )}
+
+              {/* Saved Client Phone + 1-tap WhatsApp / Call */}
+              {host && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {editingPhone ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      <input
+                        type="tel"
+                        value={phoneDraft}
+                        onChange={(e) => setPhoneDraft(e.target.value)}
+                        placeholder="Client mobile number"
+                        className="h-8 w-44 rounded-lg border border-ink-300 bg-white px-2.5 text-xs text-ink-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSavePhone}
+                        className="h-8 px-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-medium"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPhone(false)}
+                        className="h-8 px-2 rounded-lg text-xs text-ink-500 hover:bg-ink-100"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {phone ? (
+                        <>
+                          <a
+                            href={telHref}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ink-100 hover:bg-ink-200 text-xs font-medium text-ink-800 tabular-nums transition"
+                          >
+                            <Phone className="w-3 h-3 text-ink-600" />
+                            {phone}
+                          </a>
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition"
+                          >
+                            <MessageCircle className="w-3 h-3" />
+                            WhatsApp
+                          </a>
+                        </>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhoneDraft(phone);
+                          setEditingPhone(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-brand-700 hover:bg-brand-50 transition"
+                      >
+                        <Phone className="w-3 h-3" />
+                        {phone ? 'Edit number' : '+ Add client phone'}
+                      </button>
+                    </>
                   )}
                 </div>
               )}
@@ -271,16 +366,44 @@ export default function ClientDetailWindow({
                           Client Promises
                         </h3>
                         {hostPromises.length > 0 ? (
-                          <ul className="space-y-1 text-xs text-ink-700 list-disc pl-4">
-                            {hostPromises.map((p, i) => (
-                              <li key={i}>{p}</li>
-                            ))}
+                          <ul className="space-y-1.5 text-xs text-ink-700">
+                            {hostPromises.map((p, i) => {
+                              const done = isPromiseDone(latestVisit?.id || hostKey, 'host', p);
+                              return (
+                                <li key={i} className="flex items-start gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={done}
+                                    onChange={() => {
+                                      togglePromiseDone(latestVisit?.id || hostKey, 'host', p);
+                                      bump();
+                                    }}
+                                    className="mt-0.5 w-3.5 h-3.5 rounded border-ink-300 text-emerald-600 cursor-pointer shrink-0"
+                                  />
+                                  <span className={done ? 'line-through text-ink-400' : ''}>{p}</span>
+                                </li>
+                              );
+                            })}
                           </ul>
                         ) : fallbackPromises.length > 0 ? (
-                          <ul className="space-y-1 text-xs text-ink-700 list-disc pl-4">
-                            {fallbackPromises.map((p, i) => (
-                              <li key={i}>{p}</li>
-                            ))}
+                          <ul className="space-y-1.5 text-xs text-ink-700">
+                            {fallbackPromises.map((p, i) => {
+                              const done = isPromiseDone(latestVisit?.id || hostKey, 'general', p);
+                              return (
+                                <li key={i} className="flex items-start gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={done}
+                                    onChange={() => {
+                                      togglePromiseDone(latestVisit?.id || hostKey, 'general', p);
+                                      bump();
+                                    }}
+                                    className="mt-0.5 w-3.5 h-3.5 rounded border-ink-300 text-emerald-600 cursor-pointer shrink-0"
+                                  />
+                                  <span className={done ? 'line-through text-ink-400' : ''}>{p}</span>
+                                </li>
+                              );
+                            })}
                           </ul>
                         ) : (
                           <p className="text-xs text-ink-400">No open client promises.</p>
@@ -293,10 +416,24 @@ export default function ClientDetailWindow({
                             <ClipboardCheck className="w-3.5 h-3.5" />
                             Agent Promises
                           </h3>
-                          <ul className="space-y-1 text-xs text-ink-700 list-disc pl-4">
-                            {visitorPromises.map((p, i) => (
-                              <li key={i}>{p}</li>
-                            ))}
+                          <ul className="space-y-1.5 text-xs text-ink-700">
+                            {visitorPromises.map((p, i) => {
+                              const done = isPromiseDone(latestVisit?.id || hostKey, 'visitor', p);
+                              return (
+                                <li key={i} className="flex items-start gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={done}
+                                    onChange={() => {
+                                      togglePromiseDone(latestVisit?.id || hostKey, 'visitor', p);
+                                      bump();
+                                    }}
+                                    className="mt-0.5 w-3.5 h-3.5 rounded border-ink-300 text-emerald-600 cursor-pointer shrink-0"
+                                  />
+                                  <span className={done ? 'line-through text-ink-400' : ''}>{p}</span>
+                                </li>
+                              );
+                            })}
                           </ul>
                         </div>
                       )}

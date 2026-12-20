@@ -19,6 +19,7 @@ import ClientDetailWindow from './ClientDetailWindow.jsx';
 import ActivityCalendar from './ActivityCalendar.jsx';
 import { RoleBadge, SentimentBadge, TrendBadge } from './StatusBadge.jsx';
 import { api } from '../lib/api.js';
+import { applyVisitsOverlay } from '../lib/localStore.js';
 import {
   formatDateShort,
   formatRelativeDate,
@@ -51,7 +52,7 @@ export default function VisitorPortal({ user, onLogout }) {
     try {
       const [hostsRes, visitsRes] = await Promise.all([api.getHosts(), api.getVisits()]);
       const nextHosts = Array.isArray(hostsRes?.hosts) ? hostsRes.hosts : [];
-      const nextVisits = Array.isArray(visitsRes?.visits) ? visitsRes.visits : [];
+      const nextVisits = applyVisitsOverlay(Array.isArray(visitsRes?.visits) ? visitsRes.visits : []);
       setHosts(nextHosts);
       setVisits(nextVisits);
       setActiveVisit((prev) => {
@@ -101,7 +102,7 @@ export default function VisitorPortal({ user, onLogout }) {
       await api.deleteVisit(id);
       const [hostsRes, visitsRes] = await Promise.all([api.getHosts(), api.getVisits()]);
       const nextHosts = Array.isArray(hostsRes?.hosts) ? hostsRes.hosts : [];
-      const nextVisits = Array.isArray(visitsRes?.visits) ? visitsRes.visits : [];
+      const nextVisits = applyVisitsOverlay(Array.isArray(visitsRes?.visits) ? visitsRes.visits : []);
       setHosts(nextHosts);
       setVisits(nextVisits);
       setActiveVisit(nextVisits[0] || null);
@@ -298,6 +299,12 @@ export default function VisitorPortal({ user, onLogout }) {
                   visit={activeVisit}
                   onOpenHost={(key) => setDrawerHostKey(key)}
                   onDelete={handleDeleteVisit}
+                  onVisitUpdated={(updated) => {
+                    setActiveVisit(updated);
+                    setVisits((prev) =>
+                      prev.map((v) => (v.id === updated.id ? updated : v))
+                    );
+                  }}
                 />
               </div>
             ) : (

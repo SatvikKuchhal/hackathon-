@@ -20,6 +20,7 @@ import {
   toDateKey,
 } from '../lib/format.js';
 import { RoleBadge, SentimentBadge } from './StatusBadge.jsx';
+import { isFollowUpDone } from '../lib/localStore.js';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -68,7 +69,7 @@ export default function ActivityCalendar({
         dMap.get(dueKey).push(v);
         if (dueKey.startsWith(monthPrefix)) {
           monthDue += 1;
-          if (getDueStatus(dueKey) === 'overdue') monthOverdue += 1;
+          if (getDueStatus(dueKey) === 'overdue' && !isFollowUpDone(v.id)) monthOverdue += 1;
         }
       }
     }
@@ -243,7 +244,11 @@ export default function ActivityCalendar({
               const dayDue = dueByDay.get(cell.dateKey) || [];
               const isToday = cell.dateKey === todayKey;
               const isSelected = cell.dateKey === selectedDay;
-              const hasOverdue = dayDue.length > 0 && getDueStatus(cell.dateKey) === 'overdue';
+              const hasOverdue =
+                dayDue.length > 0 &&
+                getDueStatus(cell.dateKey) === 'overdue' &&
+                dayDue.some((d) => !isFollowUpDone(d.id));
+              const allDueDone = dayDue.length > 0 && dayDue.every((d) => isFollowUpDone(d.id));
 
               return (
                 <button
@@ -286,17 +291,25 @@ export default function ActivityCalendar({
                     {dayDue.length > 0 && (
                       <div
                         className={`w-full inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold truncate ${
-                          hasOverdue
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-amber-100 text-amber-900'
+                          allDueDone
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : hasOverdue
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-amber-100 text-amber-900'
                         }`}
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            hasOverdue ? 'bg-rose-600' : 'bg-amber-600'
+                            allDueDone
+                              ? 'bg-emerald-600'
+                              : hasOverdue
+                                ? 'bg-rose-600'
+                                : 'bg-amber-600'
                           }`}
                         />
-                        <span className="truncate">{dayDue.length} due</span>
+                        <span className="truncate">
+                          {allDueDone ? `${dayDue.length} done` : `${dayDue.length} due`}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -360,18 +373,21 @@ export default function ActivityCalendar({
                     <div className="space-y-2">
                       {selectedDue.map((item) => {
                         const status = getDueStatus(selectedDay);
+                        const done = isFollowUpDone(item.id);
                         return (
                           <div
                             key={`due-${item.id}`}
                             className={`rounded-xl border p-3 space-y-2 ${
-                              status === 'overdue'
-                                ? 'border-rose-200 bg-rose-50/40'
-                                : 'border-amber-200 bg-amber-50/40'
+                              done
+                                ? 'border-emerald-200 bg-emerald-50/40'
+                                : status === 'overdue'
+                                  ? 'border-rose-200 bg-rose-50/40'
+                                  : 'border-amber-200 bg-amber-50/40'
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <p className="text-xs font-semibold text-ink-900 truncate">
+                                <p className={`text-xs font-semibold truncate ${done ? 'text-ink-500 line-through' : 'text-ink-900'}`}>
                                   {item.client_name || 'Unnamed Client'}
                                 </p>
                                 {showVisitorName && item.visitor_name && (
@@ -382,18 +398,22 @@ export default function ActivityCalendar({
                               </div>
                               <span
                                 className={`text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${
-                                  status === 'overdue'
-                                    ? 'bg-rose-100 text-rose-800'
-                                    : status === 'today'
-                                      ? 'bg-amber-200 text-amber-900'
-                                      : 'bg-white border border-amber-200 text-amber-800'
+                                  done
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : status === 'overdue'
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : status === 'today'
+                                        ? 'bg-amber-200 text-amber-900'
+                                        : 'bg-white border border-amber-200 text-amber-800'
                                 }`}
                               >
-                                {status === 'overdue'
-                                  ? 'Past due'
-                                  : status === 'today'
-                                    ? 'Due today'
-                                    : 'Scheduled'}
+                                {done
+                                  ? 'Done'
+                                  : status === 'overdue'
+                                    ? 'Past due'
+                                    : status === 'today'
+                                      ? 'Due today'
+                                      : 'Scheduled'}
                               </span>
                             </div>
                             <p className="text-xs text-ink-700 leading-relaxed">

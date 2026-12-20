@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
@@ -16,6 +16,10 @@ import {
   Users,
   ChevronDown,
   ChevronUp,
+  Pencil,
+  Save,
+  Phone,
+  X,
 } from 'lucide-react';
 import { RoleBadge, SentimentBadge } from './StatusBadge.jsx';
 import {
@@ -24,17 +28,52 @@ import {
   formatDuration,
   formatSpeakerMode,
 } from '../lib/format.js';
+import {
+  buildTelUrl,
+  buildWhatsAppUrl,
+  getClientPhone,
+  isFollowUpDone,
+  isPromiseDone,
+  saveClientPhone,
+  saveVisitEdit,
+  toggleFollowUpDone,
+  togglePromiseDone,
+} from '../lib/localStore.js';
 
 export default function VisitReportView({
   visit,
   onOpenHost,
   onDelete,
+  onVisitUpdated,
   showVisitorName = false,
 }) {
   const [followLang, setFollowLang] = useState('hinglish');
   const [copied, setCopied] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Edit mode state
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState({});
+
+  // Phone state
+  const [phone, setPhone] = useState('');
+  const [editingPhone, setEditingPhone] = useState(false);
+  const [phoneDraft, setPhoneDraft] = useState('');
+  const [phoneSavedMsg, setPhoneSavedMsg] = useState(false);
+
+  // Force refresh counter for checkbox toggles
+  const [, setTick] = useState(0);
+  const bump = () => setTick((t) => t + 1);
+
+  useEffect(() => {
+    setIsEditing(false);
+    setConfirmDelete(false);
+    const saved = getClientPhone(visit?.host_key);
+    setPhone(saved);
+    setPhoneDraft(saved);
+    setEditingPhone(false);
+  }, [visit?.id, visit?.host_key]);
 
   if (!visit) return null;
 
@@ -55,11 +94,15 @@ export default function VisitReportView({
 
   const speakerTurns = Array.isArray(visit.speaker_turns) ? visit.speaker_turns : [];
   const durationLabel = formatDuration(visit.duration_seconds);
+  const followUpDone = isFollowUpDone(visit.id);
 
   const followMessage =
     followLang === 'hinglish'
       ? visit.follow_up_message_hi_en
       : visit.follow_up_message_en;
+
+  const waHref = buildWhatsAppUrl(phone, followMessage);
+  const telHref = buildTelUrl(phone);
 
   const handleCopy = async () => {
     try {
@@ -71,7 +114,63 @@ export default function VisitReportView({
     }
   };
 
-  const waHref = `https://wa.me/?text=${encodeURIComponent(followMessage || '')}`;
+  const startEdit = () => {
+    setDraft({
+      client_name: visit.client_name || '',
+      summary: visit.summary || '',
+      next_action: visit.next_action || '',
+      due_date: visit.due_date || '',
+      sentiment: visit.sentiment || 'neutral',
+    });
+    setIsEditing(true);
+  };
+
+  const handleSaveEdit = () => {
+    const patch = {
+      client_name: draft.client_name.trim() || visit.client_name,
+      summary: draft.summary.trim() || visit.summary,
+      next_action: draft.next_action.trim() || null,
+      due_date: draft.due_date || null,
+      sentiment: draft.sentiment || 'neutral',
+    };
+    saveVisitEdit(visit.id, patch);
+    setIsEditing(false);
+    onVisitUpdated?.({ ...visit, ...patch, _edited: true });
+  };
+
+  const handleSavePhone = () => {
+    const saved = saveClientPhone(visit.host_key, phoneDraft);
+    setPhone(saved);
+    setEditingPhone(false);
+    setPhoneSavedMsg(true);
+    setTimeout(() => setPhoneSavedMsg(false), 1800);
+  };
+
+  const renderPromiseList = (items, bucket) => (
+    <ul className="space-y-2 text-sm text-ink-700">
+      {items.map((p, i) => {
+        const done = isPromiseDone(visit.id, bucket, p);
+        return (
+          <li key={i} className="flex items-start gap-2.5">
+            <input
+              type="checkbox"
+              checked={done}
+              onChange={() => {
+                togglePromiseDone(visit.id, bucket, p);
+                bump();
+                onVisitUpdated?.({ ...visit });
+              }}
+              className="mt-0.5 w-4 h-4 rounded border-ink-300 text-emerald-600 focus:ring-emerald-600/30 cursor-pointer shrink-0"
+              aria-label={`Mark promise as ${done ? 'open' : 'done'}`}
+            />
+            <span className={done ? 'line-through text-ink-400' : 'text-ink-700'}>
+              {p}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     <div className="space-y-4 animate-fade-up">
@@ -143,7 +242,7 @@ export default function VisitReportView({
         <div className="lg:col-span-2 bg-white rounded-2xl border border-ink-200 shadow-card p-5 sm:p-6 space-y-5">
           {/* Header */}
           <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-ink-100">
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 flex-1 min-w-[220px]">
               <div className="flex flex-wrap items-center gap-2">
                 <RoleBadge role={visit.role} />
                 <SentimentBadge sentiment={visit.sentiment} />
@@ -159,26 +258,116 @@ export default function VisitReportView({
                     {formatSpeakerMode(visit.speaker_mode)}
                   </span>
                 )}
+                {visit._edited && (
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-brand-700 bg-brand-50 px-2 py-0.5 rounded-full">
+                    Edited
+                  </span>
+                )}
               </div>
 
-              <h3 className="text-xl font-bold tracking-tight text-ink-900 pt-1">
-                {visit.client_name || 'Unnamed Client'}
-              </h3>
+              {isEditing ? (
+                <div className="space-y-3 pt-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ink-500 mb-1">
+                      Client / Store name & location
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.client_name}
+                      onChange={(e) => setDraft((d) => ({ ...d, client_name: e.target.value }))}
+                      placeholder="e.g. Sharma General Store, Sector 18"
+                      className="w-full h-9 rounded-lg border border-ink-300 bg-white px-3 text-sm font-medium text-ink-900"
+                    />
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-ink-500 mb-1">
+                        Follow-up due date
+                      </label>
+                      <input
+                        type="date"
+                        value={draft.due_date}
+                        onChange={(e) => setDraft((d) => ({ ...d, due_date: e.target.value }))}
+                        className="w-full h-9 rounded-lg border border-ink-300 bg-white px-3 text-xs text-ink-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-ink-500 mb-1">
+                        Visit mood
+                      </label>
+                      <select
+                        value={draft.sentiment}
+                        onChange={(e) => setDraft((d) => ({ ...d, sentiment: e.target.value }))}
+                        className="w-full h-9 rounded-lg border border-ink-300 bg-white px-3 text-xs text-ink-900"
+                      >
+                        <option value="positive">Positive</option>
+                        <option value="neutral">Neutral</option>
+                        <option value="negative">Needs Attention</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <h3 className="text-xl font-bold tracking-tight text-ink-900 pt-1">
+                    {visit.client_name || 'Unnamed Client'}
+                  </h3>
 
-              <p className="text-xs text-ink-500">
-                {visit.visit_type || 'Field Visit'} · {formatDateTime(visit.created_at)}
-                {showVisitorName && visit.visitor_name ? ` · Logged by ${visit.visitor_name}` : ''}
-              </p>
+                  <p className="text-xs text-ink-500">
+                    {visit.visit_type || 'Field Visit'} · {formatDateTime(visit.created_at)}
+                    {showVisitorName && visit.visitor_name ? ` · Logged by ${visit.visitor_name}` : ''}
+                  </p>
+                </>
+              )}
             </div>
 
-            <div className="flex items-center gap-2">
-              {visit.due_date && (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ink-50 border border-ink-200 text-xs font-medium text-ink-700">
-                  <Calendar className="w-3.5 h-3.5 text-brand-700" />
-                  Due {formatDateShort(visit.due_date)}
-                </div>
+            <div className="flex items-center gap-1.5">
+              {isEditing ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleSaveEdit}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-medium transition"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-ink-100 hover:bg-ink-200 text-ink-700 text-xs font-medium transition"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <>
+                  {visit.due_date && (
+                    <div
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium ${
+                        followUpDone
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700 line-through'
+                          : 'bg-ink-50 border-ink-200 text-ink-700'
+                      }`}
+                    >
+                      <Calendar className="w-3.5 h-3.5 text-brand-700" />
+                      Due {formatDateShort(visit.due_date)}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={startEdit}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-ink-200 bg-white hover:bg-ink-50 text-xs font-medium text-ink-700 transition"
+                    title="Edit report details"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Edit
+                  </button>
+                </>
               )}
-              {onDelete && (
+
+              {onDelete && !isEditing && (
                 confirmDelete ? (
                   <div className="inline-flex items-center gap-1">
                     <button
@@ -189,7 +378,7 @@ export default function VisitReportView({
                       }}
                       className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-medium hover:bg-rose-700"
                     >
-                      Confirm delete
+                      Confirm
                     </button>
                     <button
                       type="button"
@@ -218,7 +407,16 @@ export default function VisitReportView({
             <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-500 mb-1.5">
               Visit Summary
             </p>
-            <p className="text-sm text-ink-800 leading-relaxed">{visit.summary}</p>
+            {isEditing ? (
+              <textarea
+                rows={3}
+                value={draft.summary}
+                onChange={(e) => setDraft((d) => ({ ...d, summary: e.target.value }))}
+                className="w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-sm text-ink-800"
+              />
+            ) : (
+              <p className="text-sm text-ink-800 leading-relaxed">{visit.summary}</p>
+            )}
           </div>
 
           {/* Confidence Flags (Honest checks) */}
@@ -241,28 +439,20 @@ export default function VisitReportView({
             </div>
           )}
 
-          {/* Host vs Visitor Promises */}
+          {/* Host vs Visitor Promises with Done checkboxes */}
           <div className="grid sm:grid-cols-2 gap-3">
             <div className="rounded-xl border border-ink-100 bg-white p-4">
               <h4 className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5 mb-2.5">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Client Promises
               </h4>
-              {hostPromises.length > 0 ? (
-                <ul className="space-y-1.5 text-sm text-ink-700 list-disc pl-4">
-                  {hostPromises.map((p, i) => (
-                    <li key={i}>{p}</li>
-                  ))}
-                </ul>
-              ) : fallbackPromises.length > 0 ? (
-                <ul className="space-y-1.5 text-sm text-ink-700 list-disc pl-4">
-                  {fallbackPromises.map((p, i) => (
-                    <li key={i}>{p}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-ink-400">No commitments mentioned by the client.</p>
-              )}
+              {hostPromises.length > 0
+                ? renderPromiseList(hostPromises, 'host')
+                : fallbackPromises.length > 0
+                  ? renderPromiseList(fallbackPromises, 'general')
+                  : (
+                    <p className="text-xs text-ink-400">No commitments mentioned by the client.</p>
+                  )}
             </div>
 
             <div className="rounded-xl border border-ink-100 bg-white p-4">
@@ -271,18 +461,14 @@ export default function VisitReportView({
                 Your Promises
               </h4>
               {visitorPromises.length > 0 ? (
-                <ul className="space-y-1.5 text-sm text-ink-700 list-disc pl-4">
-                  {visitorPromises.map((p, i) => (
-                    <li key={i}>{p}</li>
-                  ))}
-                </ul>
+                renderPromiseList(visitorPromises, 'visitor')
               ) : (
                 <p className="text-xs text-ink-400">No follow-up commitments made by you.</p>
               )}
             </div>
           </div>
 
-          {/* Orders / Risks / Next Step */}
+          {/* Orders / Risks */}
           <div className="grid sm:grid-cols-2 gap-3">
             <div className="rounded-xl border border-ink-100 bg-ink-50/40 p-4">
               <h4 className="text-[11px] font-semibold uppercase tracking-wider text-ink-600 flex items-center gap-1.5 mb-2.5">
@@ -323,23 +509,62 @@ export default function VisitReportView({
             </div>
           </div>
 
-          <div className="rounded-xl border border-ink-200 bg-white px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-start gap-2.5">
-              <ArrowRight className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" />
-              <div>
+          {/* Next Step with Done checkbox & Edit */}
+          <div
+            className={`rounded-xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
+              followUpDone ? 'border-emerald-200 bg-emerald-50/40' : 'border-ink-200 bg-white'
+            }`}
+          >
+            <div className="flex items-start gap-3 flex-1">
+              {!isEditing && (
+                <input
+                  type="checkbox"
+                  checked={followUpDone}
+                  onChange={() => {
+                    toggleFollowUpDone(visit.id);
+                    bump();
+                    onVisitUpdated?.({ ...visit });
+                  }}
+                  className="mt-1 w-4 h-4 rounded border-ink-300 text-emerald-600 focus:ring-emerald-600/30 cursor-pointer shrink-0"
+                  aria-label="Mark follow-up as done"
+                />
+              )}
+              <div className="flex-1">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                  Next step
+                  Next step / Follow-up
                 </p>
-                <p className="text-sm font-medium text-ink-900 mt-0.5">
-                  {visit.next_action || 'No specific next step noted'}
-                </p>
+                {isEditing ? (
+                  <input
+                    type="text"
+                    value={draft.next_action}
+                    onChange={(e) => setDraft((d) => ({ ...d, next_action: e.target.value }))}
+                    placeholder="What should happen next?"
+                    className="w-full h-9 mt-1 rounded-lg border border-ink-300 bg-white px-3 text-sm text-ink-900"
+                  />
+                ) : (
+                  <p
+                    className={`text-sm font-medium mt-0.5 ${
+                      followUpDone ? 'line-through text-ink-400' : 'text-ink-900'
+                    }`}
+                  >
+                    {visit.next_action || 'No specific next step noted'}
+                  </p>
+                )}
               </div>
             </div>
-            {visit.due_date && (
-              <span className="text-xs font-semibold text-brand-800 bg-brand-50 px-2.5 py-1 rounded-full whitespace-nowrap self-start sm:self-center">
-                By {formatDateShort(visit.due_date)}
-              </span>
-            )}
+
+            <div className="flex items-center gap-2 self-start sm:self-center">
+              {followUpDone && (
+                <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">
+                  Done
+                </span>
+              )}
+              {!isEditing && visit.due_date && (
+                <span className="text-xs font-semibold text-brand-800 bg-brand-50 px-2.5 py-1 rounded-full whitespace-nowrap">
+                  By {formatDateShort(visit.due_date)}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Conversation View (Speaker Turns) */}
@@ -396,7 +621,7 @@ export default function VisitReportView({
           </div>
         </div>
 
-        {/* Right: WhatsApp Follow-up + Host Shortcut */}
+        {/* Right: WhatsApp Follow-up + Saved Client Phone */}
         <div className="space-y-4">
           <div className="bg-white rounded-2xl border border-ink-200 shadow-card p-5 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
@@ -429,6 +654,76 @@ export default function VisitReportView({
               </div>
             </div>
 
+            {/* Client phone number box */}
+            {visit.host_key && (
+              <div className="rounded-xl border border-ink-200 bg-ink-50/60 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-ink-600 flex items-center gap-1.5">
+                    <Phone className="w-3 h-3 text-brand-700" />
+                    Client Phone Number
+                  </span>
+                  {!editingPhone && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhoneDraft(phone);
+                        setEditingPhone(true);
+                      }}
+                      className="text-[11px] font-semibold text-brand-700 hover:text-brand-800"
+                    >
+                      {phone ? 'Edit' : '+ Add number'}
+                    </button>
+                  )}
+                </div>
+
+                {editingPhone ? (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="tel"
+                      value={phoneDraft}
+                      onChange={(e) => setPhoneDraft(e.target.value)}
+                      placeholder="e.g. 9876543210"
+                      className="flex-1 h-8 rounded-lg border border-ink-300 bg-white px-2.5 text-xs text-ink-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSavePhone}
+                      className="px-2.5 h-8 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-medium"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingPhone(false)}
+                      className="px-2 h-8 rounded-lg text-xs text-ink-500 hover:bg-ink-200/70"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : phone ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-ink-800 tabular-nums">
+                      {phone}
+                    </span>
+                    {phoneSavedMsg ? (
+                      <span className="text-[10px] font-semibold text-emerald-700">Saved ✓</span>
+                    ) : (
+                      <a
+                        href={telHref}
+                        className="text-[11px] font-semibold text-ink-600 hover:text-ink-900 underline underline-offset-2"
+                      >
+                        Call
+                      </a>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-ink-400">
+                    Save once to message this client directly on WhatsApp.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/70 p-3.5 text-sm text-ink-800 leading-relaxed">
               {followMessage || 'No follow-up draft available for this visit.'}
             </div>
@@ -458,9 +753,10 @@ export default function VisitReportView({
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition"
+                title={phone ? `Open WhatsApp chat with ${phone}` : 'Open WhatsApp'}
               >
                 <MessageCircle className="w-3.5 h-3.5" />
-                WhatsApp
+                {phone ? 'WhatsApp' : 'WhatsApp'}
               </a>
             </div>
           </div>
