@@ -108,7 +108,7 @@ export function extractVisitLocally(transcript, roleHint = 'general') {
   if (!clientName) flags.push('Client name not clearly detected');
   if (
     lower.includes('payment') &&
-    !/(?:₹|rs\.?|inr|\brupaye\b|\brupees\b|\d{3,})/.test(lower)
+    !/(?:₹|\brs\.?\b|\binr\b|\brupaye\b|\brupees\b|\d{3,})/.test(lower)
   ) {
     flags.push('Payment amount not mentioned');
   }
