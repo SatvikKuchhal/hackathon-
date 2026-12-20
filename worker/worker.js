@@ -80,11 +80,29 @@ function validKey(k) {
   return Boolean(k && !k.startsWith("your_") && String(k).trim().length > 10);
 }
 
+let groqKeyCursor = 0;
+
+function getGroqKeyPool(env) {
+  const list = [];
+  if (env?.GROQ_KEYS) {
+    for (const k of String(env.GROQ_KEYS).split(/[\s,;]+/)) {
+      if (validKey(k)) list.push(k.trim());
+    }
+  }
+  for (const name of ["GROQ_API_KEY", "GROQ_KEY_1", "GROQ_KEY_2", "GROQ_KEY_3", "GROQ_KEY_4", "GROQ_KEY_5"]) {
+    const val = env?.[name];
+    if (validKey(val)) list.push(String(val).trim());
+  }
+  return Array.from(new Set(list));
+}
+
 function getActiveProvider(env) {
   const pref = String(env.AI_PROVIDER || "groq").trim().toLowerCase();
-  if (pref === "gemini" && validKey(env.GEMINI_API_KEY)) return "gemini";
-  if (validKey(env.GROQ_API_KEY)) return "groq";
-  if (validKey(env.GEMINI_API_KEY)) return "gemini";
+  const hasGroq = getGroqKeyPool(env).length > 0;
+  const hasGemini = validKey(env.GEMINI_API_KEY);
+  if (pref === "gemini" && hasGemini) return "gemini";
+  if (hasGroq) return "groq";
+  if (hasGemini) return "gemini";
   return "none";
 }
 
@@ -549,50 +567,79 @@ function buildUserPrompt({ transcript, roleHint, segments, durationSeconds, incl
 // AI Providers
 // ---------------------------------------------------------------------------
 
-async function callGroqWhisper(audioFile, apiKey) {
-  const form = new FormData();
-  form.append("file", audioFile, audioFile.name || "recording.webm");
-  form.append("model", "whisper-large-v3-turbo");
-  form.append("response_format", "verbose_json");
-  form.append(
-    "prompt",
-    "Hinglish field sales and survey conversation in India between a Visitor and a Host. Terms: kirana, carton, GST, UPI, invoice, payment pending, discount, competitor, doctor, clinic, samples, policy, claim ID, survey, rupees."
-  );
-  const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}` },
-    body: form,
-  });
-  if (!res.ok) throw new Error(`Groq Whisper HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
-  const data = await res.json();
-  return {
-    text: String(data.text || "").trim(),
-    duration_seconds: data.duration ?? null,
-    segments: (data.segments || []).map((s) => ({
-      start: s.start,
-      end: s.end,
-      text: String(s.text || "").trim(),
-    })),
-  };
+async function callGroqWhisper(audioFile, keyPool) {
+  const keys = Array.isArray(keyPool) ? keyPool : [keyPool];
+  let lastErr = null;
+  for (let i = 0; i < keys.length; i++) {
+    const idx = (groqKeyCursor + i) % keys.length;
+    const apiKey = keys[idx];
+    const form = new FormData();
+    form.append("file", audioFile, audioFile.name || "recording.webm");
+    form.append("model", "whisper-large-v3-turbo");
+    form.append("response_format", "verbose_json");
+    form.append(
+      "prompt",
+      "Hinglish field sales and survey conversation in India between a Visitor and a Host. Terms: kirana, carton, GST, UPI, invoice, payment pending, discount, competitor, doctor, clinic, samples, policy, claim ID, survey, rupees."
+    );
+    const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: form,
+    });
+    if (res.ok) {
+      groqKeyCursor = (idx + 1) % keys.length;
+      const data = await res.json();
+      return {
+        text: String(data.text || "").trim(),
+        duration_seconds: data.duration ?? null,
+        segments: (data.segments || []).map((s) => ({
+          start: s.start,
+          end: s.end,
+          text: String(s.text || "").trim(),
+        })),
+      };
+    }
+    const errText = (await res.text()).slice(0, 180);
+    lastErr = new Error(`Groq Whisper HTTP ${res.status}: ${errText}`);
+    if (res.status !== 429 && res.status !== 401 && res.status < 500) {
+      throw lastErr;
+    }
+  }
+  throw lastErr || new Error("No Groq keys available");
 }
 
-async function callGroqChat(userPrompt, apiKey) {
-  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "llama-3.3-70b-versatile",
-      temperature: 0.0,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: userPrompt },
-      ],
-    }),
+async function callGroqChat(userPrompt, keyPool) {
+  const keys = Array.isArray(keyPool) ? keyPool : [keyPool];
+  const payload = JSON.stringify({
+    model: "llama-3.3-70b-versatile",
+    temperature: 0.0,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: userPrompt },
+    ],
   });
-  if (!res.ok) throw new Error(`Groq Chat HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
-  const data = await res.json();
-  return extractJsonObj(data.choices[0].message.content);
+  let lastErr = null;
+  for (let i = 0; i < keys.length; i++) {
+    const idx = (groqKeyCursor + i) % keys.length;
+    const apiKey = keys[idx];
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: payload,
+    });
+    if (res.ok) {
+      groqKeyCursor = (idx + 1) % keys.length;
+      const data = await res.json();
+      return extractJsonObj(data.choices[0].message.content);
+    }
+    const errText = (await res.text()).slice(0, 180);
+    lastErr = new Error(`Groq Chat HTTP ${res.status}: ${errText}`);
+    if (res.status !== 429 && res.status !== 401 && res.status < 500) {
+      throw lastErr;
+    }
+  }
+  throw lastErr || new Error("No Groq keys available");
 }
 
 async function callDeepgramDiarized(audioFile, apiKey) {
@@ -753,17 +800,18 @@ async function handleAnalyze(request, env, user) {
     return jsonResp({ detail: "Provide either an 'audio' file or a non-empty 'transcript' text field." }, 400);
   }
 
+  const groqPool = getGroqKeyPool(env);
   const chain = [];
   const pref = String(env.AI_PROVIDER || "groq").trim().toLowerCase();
   if (pref === "gemini") {
     if (validKey(env.GEMINI_API_KEY)) chain.push("gemini");
-    if (validKey(env.GROQ_API_KEY)) chain.push("groq");
+    if (groqPool.length) chain.push("groq");
   } else {
-    if (validKey(env.GROQ_API_KEY)) chain.push("groq");
+    if (groqPool.length) chain.push("groq");
     if (validKey(env.GEMINI_API_KEY)) chain.push("gemini");
   }
   if (!chain.length) {
-    return jsonResp({ detail: "No GROQ_API_KEY or GEMINI_API_KEY configured on Worker secrets." }, 503);
+    return jsonResp({ detail: "No GROQ_API_KEY/GROQ_KEYS or GEMINI_API_KEY configured on Worker secrets." }, 503);
   }
 
   let lastErr = null;
@@ -789,7 +837,7 @@ async function handleAnalyze(request, env, user) {
     try {
       if (provider === "groq") {
         if (hasAudio && !capturedTranscript) {
-          const stt = await callGroqWhisper(audioFile, env.GROQ_API_KEY);
+          const stt = await callGroqWhisper(audioFile, groqPool);
           capturedTranscript = stt.text;
           capturedSegments = stt.segments;
           capturedDuration = stt.duration_seconds;
@@ -802,7 +850,7 @@ async function handleAnalyze(request, env, user) {
           durationSeconds: capturedDuration,
           includeTranscript: false,
         });
-        parsed = await callGroqChat(prompt, env.GROQ_API_KEY);
+        parsed = await callGroqChat(prompt, groqPool);
         break;
       }
 
@@ -929,6 +977,7 @@ export default {
         storage: env.DB ? "d1" : "missing",
         auth: Boolean(env.AUTH_SECRET),
         provider: getActiveProvider(env),
+        groq_keys_configured: getGroqKeyPool(env).length,
       });
     }
 
