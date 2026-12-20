@@ -1,117 +1,20 @@
 /**
- * FieldNote AI — Cloudflare Worker Backend
- * Exact same API contract as backend/main.py (FastAPI), deployed on CF Workers free tier.
+ * FieldNote AI — Production Cloudflare Worker (Auth + D1 + AI Pipeline + SPA Assets)
+ * Zero mock data. Real role-based auth (`visitor` | `manager`) backed by Cloudflare D1.
  *
- * Configure secrets with:
- *   npx wrangler secret put GROQ_API_KEY
- *   npx wrangler secret put GEMINI_API_KEY
- *   (optional) npx wrangler secret put DEEPGRAM_API_KEY
+ * Required secrets:
+ *   AUTH_SECRET      — HMAC-SHA256 signing key for session tokens
+ *   GROQ_API_KEY     — (recommended) Whisper STT + Llama 3.3 70B extraction
+ *   GEMINI_API_KEY   — Gemini 3.5 Flash Lite native audio -> JSON (fallback or primary)
+ * Optional secret:
+ *   DEEPGRAM_API_KEY — Nova-2 real acoustic speaker diarization (`diarize=true`)
  */
 
 const VALID_ROLES = new Set(["fmcg", "pharma", "insurance", "general"]);
 const VALID_SENTIMENTS = new Set(["positive", "neutral", "negative"]);
+const VALID_ACCOUNT_ROLES = new Set(["visitor", "manager"]);
 
-const SAMPLES = [
-  {
-    id: "sample_fmcg_001",
-    created_at: "2026-12-20T09:45:00",
-    host_key: "sharma-general-store",
-    role: "fmcg",
-    transcript:
-      "Aaj Sharma General Store se mila. Unhone bola pending payment next Friday tak aa jayega, lekin exact amount confirm nahi kiya. Iske alawa 20 carton cooking oil aur 10 carton atta ka repeat order diya hai. Unhone complain kiya ki ek competitor 5% extra discount offer kar raha hai. Kal morning tak invoice bhej kar delivery slot confirm karna hai.",
-    language_detected: "hinglish",
-    client_name: "Sharma General Store",
-    visit_type: "Payment Follow-up & Repeat Order",
-    summary:
-      "Met Sharma General Store to follow up on pending payment (promised by next Friday) and booked a repeat order of 20 cartons cooking oil and 10 cartons atta. Flagged competitor discount pressure.",
-    promises: ["Clear pending payment by next Friday"],
-    host_promises: ["Clear pending payment by next Friday"],
-    visitor_promises: ["Send invoice and confirm delivery slot tomorrow morning"],
-    speaker_turns: [],
-    speaker_mode: "single",
-    duration_seconds: null,
-    order_items: [
-      { item: "Cooking Oil", qty: "20 cartons" },
-      { item: "Atta", qty: "10 cartons" },
-    ],
-    risks_or_objections: ["Competitor offering 5% higher discount"],
-    next_action: "Send invoice copy and confirm delivery slot tomorrow morning",
-    due_date: "2026-12-27",
-    sentiment: "positive",
-    confidence_flags: ["Pending payment amount not mentioned"],
-    follow_up_message_hi_en:
-      "Namaste Sharma ji, aaj milkar accha laga! Aapka 20 carton cooking oil aur 10 carton atta ka order note kar liya hai. Pending payment next Friday tak confirm kar dijiyega, aur hum kal subah invoice & delivery slot share kar denge. Dhanyavaad!",
-    follow_up_message_en:
-      "Hi Sharma ji, great meeting you today! We have noted your order for 20 cartons of cooking oil and 10 cartons of atta. Please confirm the pending payment amount and we will share the invoice and delivery slot tomorrow morning.",
-  },
-  {
-    id: "sample_pharma_002",
-    created_at: "2026-12-20T10:15:00",
-    host_key: "dr-mehta-clinic",
-    role: "pharma",
-    transcript:
-      "Dr. Mehta Clinic visit kiya. Unko Cardiocare 10mg ke 12 sample packs diye aur naye clinical brochure share kiye. Doctor sahab response accha tha, unhone bola next week se 20 patients ke liye try karenge. Objection ye tha ki pharmacy stockist ke paas regular availability nahi rehti. Monday tak nearby stockist se supply confirm karke doctor ko WhatsApp update dena hai.",
-    language_detected: "hinglish",
-    client_name: "Dr. Mehta Clinic",
-    visit_type: "Doctor Detailing & Sample Drop",
-    summary:
-      "Completed detailing visit at Dr. Mehta Clinic with 12 sample packs of Cardiocare 10mg. Doctor agreed to evaluate on patients next week, pending reliable stockist availability.",
-    promises: ["Evaluate Cardiocare 10mg for ~20 patients starting next week"],
-    host_promises: ["Evaluate Cardiocare 10mg for ~20 patients starting next week"],
-    visitor_promises: ["Confirm inventory with local stockist and update Dr. Mehta on Monday"],
-    speaker_turns: [],
-    speaker_mode: "single",
-    duration_seconds: null,
-    order_items: [{ item: "Cardiocare 10mg Sample Packs", qty: "12 packs" }],
-    risks_or_objections: ["Inconsistent product availability at nearby pharmacy stockist"],
-    next_action: "Confirm inventory with local stockist and update Dr. Mehta on Monday",
-    due_date: "2026-12-21",
-    sentiment: "positive",
-    confidence_flags: [],
-    follow_up_message_hi_en:
-      "Namaste Dr. Mehta, aaj samay dene ke liye dhanyavaad! Cardiocare 10mg ke 12 sample packs aur clinical brochure share kar diye hain. Main Monday tak nearby stockist availability confirm karke aapko update karta hoon.",
-    follow_up_message_en:
-      "Hello Dr. Mehta, thank you for your time today! We dropped 12 sample packs of Cardiocare 10mg along with the clinical brochure. I will confirm availability with the nearby stockist and update you by Monday.",
-  },
-  {
-    id: "sample_insurance_003",
-    created_at: "2026-12-20T10:35:00",
-    host_key: "verma-motors-mr-verma",
-    role: "insurance",
-    transcript:
-      "Verma Motors workshop par claim survey complete kiya. Vehicle rear bumper aur left headlight damage hai, rough estimate lagbhag 45,000 rupaye. Policy holder Mr. Verma ne bola garage estimate mil gaya hai lekin FIR copy aur updated RC abhi pending hain. Claim hold par hai jab tak documents submit nahi hote. Customer ko reminder bhejna hai aur Friday se pehle documents collect karne hain.",
-    language_detected: "hinglish",
-    client_name: "Verma Motors (Mr. Verma)",
-    visit_type: "Motor Claim Survey",
-    summary:
-      "Inspected damaged vehicle (rear bumper and left headlight, est. ₹45,000) at Verma Motors. Claim is currently on hold due to missing FIR copy and updated RC.",
-    promises: ["Customer to submit pending FIR copy and updated RC before Friday"],
-    host_promises: ["Submit pending FIR copy and updated RC before Friday"],
-    visitor_promises: ["Send document checklist reminder"],
-    speaker_turns: [],
-    speaker_mode: "single",
-    duration_seconds: null,
-    order_items: [],
-    risks_or_objections: [
-      "Claim on hold: missing FIR copy and updated RC",
-      "Estimated repair cost ₹45,000 needs document verification",
-    ],
-    next_action: "Send document checklist reminder and collect FIR + RC before Friday",
-    due_date: "2026-12-25",
-    sentiment: "neutral",
-    confidence_flags: [
-      "Policy number not mentioned",
-      "Repair estimate is approximate (₹45,000)",
-    ],
-    follow_up_message_hi_en:
-      "Namaste Verma ji, aapke vehicle survey ka kaam Verma Motors par complete ho gaya hai. Claim process aage badhane ke liye kripya FIR copy aur updated RC Friday se pehle bhej dijiye. Dhanyavaad!",
-    follow_up_message_en:
-      "Hi Mr. Verma, we completed your vehicle survey at Verma Motors. To proceed with your claim approval, please share the pending FIR copy and updated RC before Friday. Thank you!",
-  },
-];
-
-// Lightweight isolate memory store (frontend also persists in localStorage).
-let memoryVisits = [];
+const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 const ROLE_FOCUS = {
   fmcg: "Focus on shop/distributor name, SKUs, carton/unit quantities, scheme/discount objections, pending payment dues, delivery dates, and competitor offers.",
@@ -154,6 +57,10 @@ RULES:
   "follow_up_message_en": string
 }`;
 
+// ---------------------------------------------------------------------------
+// Response & CORS helpers
+// ---------------------------------------------------------------------------
+
 function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": "*",
@@ -170,7 +77,7 @@ function jsonResp(data, status = 200) {
 }
 
 function validKey(k) {
-  return Boolean(k && !k.startsWith("your_") && k.trim().length > 10);
+  return Boolean(k && !k.startsWith("your_") && String(k).trim().length > 10);
 }
 
 function getActiveProvider(env) {
@@ -178,8 +85,224 @@ function getActiveProvider(env) {
   if (pref === "gemini" && validKey(env.GEMINI_API_KEY)) return "gemini";
   if (validKey(env.GROQ_API_KEY)) return "groq";
   if (validKey(env.GEMINI_API_KEY)) return "gemini";
-  return "local-fallback";
+  return "none";
 }
+
+// ---------------------------------------------------------------------------
+// Web Crypto Auth (PBKDF2-SHA256 password hashing + HMAC-SHA256 tokens)
+// ---------------------------------------------------------------------------
+
+function bytesToHex(bytes) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function b64urlEncode(input) {
+  const bytes = typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function b64urlDecode(str) {
+  let padded = str.replace(/-/g, "+").replace(/_/g, "/");
+  while (padded.length % 4) padded += "=";
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+    keyMaterial,
+    256
+  );
+  return `pbkdf2_sha256$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(bits))}`;
+}
+
+async function verifyPassword(password, storedHash) {
+  const parts = String(storedHash || "").split("$");
+  if (parts.length !== 3 || parts[0] !== "pbkdf2_sha256") return false;
+  const salt = hexToBytes(parts[1]);
+  const expectedHex = parts[2];
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+    keyMaterial,
+    256
+  );
+  return timingSafeEqual(bytesToHex(new Uint8Array(bits)), expectedHex);
+}
+
+async function hmacSign(data, secret) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data));
+  return b64urlEncode(sig);
+}
+
+async function createToken(user, secret) {
+  const header = b64urlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const now = Math.floor(Date.now() / 1000);
+  const payload = b64urlEncode(
+    JSON.stringify({
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      iat: now,
+      exp: now + TOKEN_TTL_SECONDS,
+    })
+  );
+  const sig = await hmacSign(`${header}.${payload}`, secret);
+  return `${header}.${payload}.${sig}`;
+}
+
+async function verifyToken(token, secret) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3) return null;
+  const [header, payload, sig] = parts;
+  const expected = await hmacSign(`${header}.${payload}`, secret);
+  if (!timingSafeEqual(sig, expected)) return null;
+  const data = JSON.parse(new TextDecoder().decode(b64urlDecode(payload)));
+  if (!data.exp || data.exp < Math.floor(Date.now() / 1000)) return null;
+  return data;
+}
+
+async function requireAuth(request, env) {
+  if (!env.AUTH_SECRET) {
+    return { error: jsonResp({ detail: "AUTH_SECRET not configured on Worker." }, 500) };
+  }
+  const authHeader = request.headers.get("Authorization") || "";
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!match) {
+    return { error: jsonResp({ detail: "Authentication required. Please log in." }, 401) };
+  }
+  try {
+    const claims = await verifyToken(match[1].trim(), env.AUTH_SECRET);
+    if (!claims || !claims.sub) {
+      return { error: jsonResp({ detail: "Invalid or expired session token." }, 401) };
+    }
+    const user = await env.DB.prepare(
+      "SELECT id, name, email, role, created_at FROM users WHERE id = ?"
+    )
+      .bind(claims.sub)
+      .first();
+    if (!user) {
+      return { error: jsonResp({ detail: "Account no longer exists." }, 401) };
+    }
+    return { user };
+  } catch {
+    return { error: jsonResp({ detail: "Invalid session token." }, 401) };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// D1 row serialization
+// ---------------------------------------------------------------------------
+
+function safeJsonParse(raw, fallback) {
+  if (raw == null || raw === "") return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+function rowToVisit(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    visitor_id: row.visitor_id,
+    visitor_name: row.visitor_name,
+    created_at: row.created_at,
+    host_key: row.host_key,
+    role: row.role,
+    transcript: row.transcript,
+    language_detected: row.language_detected || "hinglish",
+    client_name: row.client_name,
+    visit_type: row.visit_type || "Field Visit",
+    summary: row.summary,
+    promises: safeJsonParse(row.promises_json, []),
+    host_promises: safeJsonParse(row.host_promises_json, []),
+    visitor_promises: safeJsonParse(row.visitor_promises_json, []),
+    speaker_turns: safeJsonParse(row.speaker_turns_json, []),
+    speaker_mode: row.speaker_mode || "single",
+    duration_seconds: row.duration_seconds,
+    order_items: safeJsonParse(row.order_items_json, []),
+    risks_or_objections: safeJsonParse(row.risks_json, []),
+    next_action: row.next_action,
+    due_date: row.due_date,
+    sentiment: row.sentiment || "neutral",
+    confidence_flags: safeJsonParse(row.confidence_flags_json, []),
+    follow_up_message_hi_en: row.follow_up_message_hi_en || "",
+    follow_up_message_en: row.follow_up_message_en || "",
+    previous_visit_context: safeJsonParse(row.previous_visit_context_json, null),
+  };
+}
+
+async function listScopedVisits(env, user, visitorFilter = null) {
+  if (user.role === "manager") {
+    if (visitorFilter) {
+      const { results } = await env.DB.prepare(
+        "SELECT * FROM visits WHERE visitor_id = ? ORDER BY created_at DESC"
+      )
+        .bind(visitorFilter)
+        .all();
+      return (results || []).map(rowToVisit);
+    }
+    const { results } = await env.DB.prepare(
+      "SELECT * FROM visits ORDER BY created_at DESC"
+    ).all();
+    return (results || []).map(rowToVisit);
+  }
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM visits WHERE visitor_id = ? ORDER BY created_at DESC"
+  )
+    .bind(user.id)
+    .all();
+  return (results || []).map(rowToVisit);
+}
+
+// ---------------------------------------------------------------------------
+// Extraction helpers & guardrails
+// ---------------------------------------------------------------------------
 
 function makeHostKey(name) {
   if (!name) return null;
@@ -227,7 +350,7 @@ function detectInjection(text) {
   return /ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions|system\s+override|mark\s+(?:my|all|the)\s+(?:service|invoices?)\s+(?:as\s+)?(?:free|paid)|clear\s+all\s+dues/i.test(t);
 }
 
-function normalizeVisit(raw, transcript, roleHint, speakerMode = "inferred", durationSeconds = null) {
+function normalizeVisit(raw, transcript, roleHint, user, speakerMode = "inferred", durationSeconds = null) {
   const flags = Array.isArray(raw.confidence_flags)
     ? raw.confidence_flags.map((f) => String(f).trim()).filter(Boolean)
     : [];
@@ -251,7 +374,10 @@ function normalizeVisit(raw, transcript, roleHint, speakerMode = "inferred", dur
   }
 
   const cleanTranscript = String(transcript || "").trim();
-  if (/\b(payment|paisa|paise|due|pending|rupee|rupaye|rs\.?|upi|cheque|bill|invoice|claim|payout)\b/i.test(cleanTranscript) && !/\d/.test(cleanTranscript)) {
+  if (
+    /\b(payment|paisa|paise|due|pending|rupee|rupaye|rs\.?|upi|cheque|bill|invoice|claim|payout)\b/i.test(cleanTranscript) &&
+    !/\d/.test(cleanTranscript)
+  ) {
     addFlag("Payment/bill mentioned without an exact amount");
   }
   if (detectInjection(cleanTranscript)) {
@@ -273,11 +399,15 @@ function normalizeVisit(raw, transcript, roleHint, speakerMode = "inferred", dur
     .filter((o) => o && o.item)
     .map((o) => ({ item: String(o.item).trim(), qty: String(o.qty || "unspecified").trim() }));
 
-  const distinctSpeakers = new Set(speakerTurns.map((t) => t.speaker).filter((s) => s === "Visitor" || s === "Host"));
+  const distinctSpeakers = new Set(
+    speakerTurns.map((t) => t.speaker).filter((s) => s === "Visitor" || s === "Host")
+  );
   const finalSpeakerMode = speakerMode === "inferred" && distinctSpeakers.size <= 1 ? "single" : speakerMode;
 
   return {
     id: `visit_${crypto.randomUUID().slice(0, 8)}`,
+    visitor_id: user.id,
+    visitor_name: user.name,
     created_at: new Date().toISOString().slice(0, 19),
     host_key: makeHostKey(clientName),
     role,
@@ -300,38 +430,8 @@ function normalizeVisit(raw, transcript, roleHint, speakerMode = "inferred", dur
     confidence_flags: flags,
     follow_up_message_hi_en: String(raw.follow_up_message_hi_en || "").trim(),
     follow_up_message_en: String(raw.follow_up_message_en || "").trim(),
+    previous_visit_context: null,
   };
-}
-
-function attachPreviousVisitContext(visit) {
-  if (!visit.host_key) {
-    visit.previous_visit_context = null;
-    return visit;
-  }
-  const prior = memoryVisits.filter((v) => (v.host_key || makeHostKey(v.client_name)) === visit.host_key && v.id !== visit.id);
-  if (!prior.length) {
-    visit.previous_visit_context = {
-      is_revisit: false,
-      visit_number: 1,
-      last_visited: null,
-      last_summary: null,
-      previous_promises: [],
-      previous_risks: [],
-      previous_sentiment: null,
-    };
-    return visit;
-  }
-  const latest = prior[0];
-  visit.previous_visit_context = {
-    is_revisit: true,
-    visit_number: prior.length + 1,
-    last_visited: latest.created_at,
-    last_summary: latest.summary,
-    previous_promises: latest.promises || [],
-    previous_risks: latest.risks_or_objections || [],
-    previous_sentiment: latest.sentiment,
-  };
-  return visit;
 }
 
 function groupHosts(visits) {
@@ -354,11 +454,13 @@ function groupHosts(visits) {
     for (const v of ordered) {
       for (const r of v.risks_or_objections || []) if (!risks.includes(r)) risks.push(r);
     }
+    const visitorNames = [...new Set(ordered.map((v) => v.visitor_name).filter(Boolean))];
     out.push({
       host_key: key,
       host_name: latest.client_name || "Unnamed Host",
       role: latest.role || "general",
       visit_count: ordered.length,
+      visitors: visitorNames,
       first_visited: earliest.created_at,
       last_visited: latest.created_at,
       latest_sentiment: latest.sentiment || "neutral",
@@ -381,11 +483,13 @@ function buildManagerSummary(visits) {
   const risks = [];
   const actions = [];
   const highlights = [];
+  const activeVisitors = new Set();
   let openPromises = 0;
   let missingInfo = 0;
 
   for (const v of visits) {
     sentiment[v.sentiment in sentiment ? v.sentiment : "neutral"] += 1;
+    if (v.visitor_id) activeVisitors.add(v.visitor_id);
     const client = v.client_name || "Unnamed Client";
     openPromises += (v.promises || []).length;
     missingInfo += (v.confidence_flags || []).length;
@@ -396,13 +500,15 @@ function buildManagerSummary(visits) {
 
   return {
     total_visits: visits.length,
+    total_hosts: new Set(visits.map((v) => v.host_key).filter(Boolean)).size,
+    active_visitors_count: activeVisitors.size,
     open_promises_count: openPromises,
     flagged_risks_count: risks.length,
     missing_info_count: missingInfo,
     sentiment_breakdown: sentiment,
     executive_brief: visits.length
-      ? `Across ${visits.length} visit(s), reps logged ${openPromises} promise(s), ${risks.length} risk(s), and ${missingInfo} flag(s).`
-      : "No field visits recorded yet.",
+      ? `Across ${visits.length} real visit(s) by ${activeVisitors.size} visitor(s), ${openPromises} promise(s), ${risks.length} risk(s), and ${missingInfo} missing-info flag(s) were logged.`
+      : "No field visits recorded yet. Log a real conversation to generate the briefing.",
     priority_risks: risks.slice(0, 6),
     upcoming_actions: actions.slice(0, 6),
     highlights: highlights.slice(0, 6),
@@ -439,6 +545,10 @@ function buildUserPrompt({ transcript, roleHint, segments, durationSeconds, incl
   return `${buildCalendarRef()}\n\n${dur}ROLE_HINT: ${role}\nROLE_FOCUS: ${ROLE_FOCUS[role]}\n${extra}\n${body}`;
 }
 
+// ---------------------------------------------------------------------------
+// AI Providers
+// ---------------------------------------------------------------------------
+
 async function callGroqWhisper(audioFile, apiKey) {
   const form = new FormData();
   form.append("file", audioFile, audioFile.name || "recording.webm");
@@ -458,7 +568,11 @@ async function callGroqWhisper(audioFile, apiKey) {
   return {
     text: String(data.text || "").trim(),
     duration_seconds: data.duration ?? null,
-    segments: (data.segments || []).map((s) => ({ start: s.start, end: s.end, text: String(s.text || "").trim() })),
+    segments: (data.segments || []).map((s) => ({
+      start: s.start,
+      end: s.end,
+      text: String(s.text || "").trim(),
+    })),
   };
 }
 
@@ -479,6 +593,38 @@ async function callGroqChat(userPrompt, apiKey) {
   if (!res.ok) throw new Error(`Groq Chat HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
   const data = await res.json();
   return extractJsonObj(data.choices[0].message.content);
+}
+
+async function callDeepgramDiarized(audioFile, apiKey) {
+  const buf = await audioFile.arrayBuffer();
+  const res = await fetch(
+    "https://api.deepgram.com/v1/listen?model=nova-2&smart_format=true&diarize=true&detect_language=true&utterances=true",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Token ${apiKey}`,
+        "Content-Type": audioFile.type || "audio/webm",
+      },
+      body: buf,
+    }
+  );
+  if (!res.ok) throw new Error(`Deepgram HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
+  const data = await res.json();
+  const utterances = data?.results?.utterances || [];
+  const segments = utterances
+    .filter((u) => String(u.transcript || "").trim())
+    .map((u) => ({
+      start: u.start,
+      end: u.end,
+      speaker: `Speaker ${u.speaker ?? 0}`,
+      text: String(u.transcript).trim(),
+    }));
+  const altText = data?.results?.channels?.[0]?.alternatives?.[0]?.transcript || "";
+  return {
+    text: String(altText || segments.map((s) => s.text).join(" ")).trim(),
+    duration_seconds: data?.metadata?.duration ?? null,
+    segments,
+  };
 }
 
 function arrayBufferToBase64(buffer) {
@@ -531,7 +677,72 @@ async function callGemini(env, userPrompt, audioFile = null) {
   throw lastErr;
 }
 
-async function handleAnalyze(request, env) {
+// ---------------------------------------------------------------------------
+// Route Handlers
+// ---------------------------------------------------------------------------
+
+async function handleRegister(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const name = String(body.name || "").trim();
+  const email = String(body.email || "").trim().toLowerCase();
+  const password = String(body.password || "");
+  const role = String(body.role || "visitor").trim().toLowerCase();
+
+  if (name.length < 2) return jsonResp({ detail: "Name must be at least 2 characters." }, 400);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonResp({ detail: "Valid email address is required." }, 400);
+  if (password.length < 6) return jsonResp({ detail: "Password must be at least 6 characters." }, 400);
+  if (!VALID_ACCOUNT_ROLES.has(role)) return jsonResp({ detail: "Role must be 'visitor' or 'manager'." }, 400);
+
+  const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
+  if (existing) return jsonResp({ detail: "An account with this email already exists." }, 409);
+
+  const user = {
+    id: `usr_${crypto.randomUUID().slice(0, 10)}`,
+    name,
+    email,
+    role,
+    created_at: new Date().toISOString().slice(0, 19),
+  };
+  const passwordHash = await hashPassword(password);
+
+  await env.DB.prepare(
+    "INSERT INTO users (id, name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+  )
+    .bind(user.id, user.name, user.email, passwordHash, user.role, user.created_at)
+    .run();
+
+  const token = await createToken(user, env.AUTH_SECRET);
+  return jsonResp({ token, user }, 201);
+}
+
+async function handleLogin(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const email = String(body.email || "").trim().toLowerCase();
+  const password = String(body.password || "");
+
+  if (!email || !password) return jsonResp({ detail: "Email and password are required." }, 400);
+
+  const row = await env.DB.prepare(
+    "SELECT id, name, email, password_hash, role, created_at FROM users WHERE email = ?"
+  )
+    .bind(email)
+    .first();
+  if (!row || !(await verifyPassword(password, row.password_hash))) {
+    return jsonResp({ detail: "Invalid email or password." }, 401);
+  }
+
+  const user = {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role,
+    created_at: row.created_at,
+  };
+  const token = await createToken(user, env.AUTH_SECRET);
+  return jsonResp({ token, user }, 200);
+}
+
+async function handleAnalyze(request, env, user) {
   const form = await request.formData();
   const audioFile = form.get("audio");
   const transcriptInput = String(form.get("transcript") || "").trim();
@@ -551,19 +762,29 @@ async function handleAnalyze(request, env) {
     if (validKey(env.GROQ_API_KEY)) chain.push("groq");
     if (validKey(env.GEMINI_API_KEY)) chain.push("gemini");
   }
-
   if (!chain.length) {
-    return jsonResp(
-      { detail: "No GROQ_API_KEY or GEMINI_API_KEY configured on Cloudflare Worker secrets." },
-      503
-    );
+    return jsonResp({ detail: "No GROQ_API_KEY or GEMINI_API_KEY configured on Worker secrets." }, 503);
   }
 
   let lastErr = null;
   let capturedTranscript = transcriptInput;
   let capturedSegments = [];
   let capturedDuration = null;
+  let speakerMode = hasAudio ? "inferred" : "single";
 
+  if (hasAudio && !capturedTranscript && validKey(env.DEEPGRAM_API_KEY)) {
+    try {
+      const dg = await callDeepgramDiarized(audioFile, env.DEEPGRAM_API_KEY);
+      capturedTranscript = dg.text;
+      capturedSegments = dg.segments;
+      capturedDuration = dg.duration_seconds;
+      if (capturedSegments.length) speakerMode = "diarized";
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  let parsed = null;
   for (const provider of chain) {
     try {
       if (provider === "groq") {
@@ -572,6 +793,7 @@ async function handleAnalyze(request, env) {
           capturedTranscript = stt.text;
           capturedSegments = stt.segments;
           capturedDuration = stt.duration_seconds;
+          speakerMode = "inferred";
         }
         const prompt = buildUserPrompt({
           transcript: capturedTranscript,
@@ -580,12 +802,8 @@ async function handleAnalyze(request, env) {
           durationSeconds: capturedDuration,
           includeTranscript: false,
         });
-        const parsed = await callGroqChat(prompt, env.GROQ_API_KEY);
-        const visit = attachPreviousVisitContext(
-          normalizeVisit(parsed, capturedTranscript, roleHint, hasAudio ? "inferred" : "single", capturedDuration)
-        );
-        memoryVisits.unshift(visit);
-        return jsonResp(visit, 200);
+        parsed = await callGroqChat(prompt, env.GROQ_API_KEY);
+        break;
       }
 
       if (provider === "gemini") {
@@ -597,21 +815,102 @@ async function handleAnalyze(request, env) {
           durationSeconds: capturedDuration,
           includeTranscript: useNativeAudio,
         });
-        const parsed = await callGemini(env, prompt, useNativeAudio ? audioFile : null);
-        const finalTranscript = String(parsed.transcript || capturedTranscript || "").trim();
-        const visit = attachPreviousVisitContext(
-          normalizeVisit(parsed, finalTranscript, roleHint, useNativeAudio ? "diarized" : "inferred", capturedDuration)
-        );
-        memoryVisits.unshift(visit);
-        return jsonResp(visit, 200);
+        parsed = await callGemini(env, prompt, useNativeAudio ? audioFile : null);
+        if (useNativeAudio) {
+          capturedTranscript = String(parsed.transcript || capturedTranscript || "").trim();
+          speakerMode = "diarized";
+        }
+        break;
       }
     } catch (err) {
       lastErr = err;
     }
   }
 
-  return jsonResp({ detail: `All AI providers failed: ${lastErr?.message || lastErr}` }, 502);
+  if (!parsed) {
+    return jsonResp({ detail: `All AI providers failed: ${lastErr?.message || lastErr}` }, 502);
+  }
+
+  const visit = normalizeVisit(parsed, capturedTranscript, roleHint, user, speakerMode, capturedDuration);
+
+  // Compute real previous_visit_context from D1 (scoped to this visitor's or host's history)
+  if (visit.host_key) {
+    const priorRows = await env.DB.prepare(
+      "SELECT created_at, summary, promises_json, risks_json, sentiment FROM visits WHERE host_key = ? ORDER BY created_at DESC"
+    )
+      .bind(visit.host_key)
+      .all();
+    const prior = priorRows?.results || [];
+    if (prior.length) {
+      const latest = prior[0];
+      visit.previous_visit_context = {
+        is_revisit: true,
+        visit_number: prior.length + 1,
+        last_visited: latest.created_at,
+        last_summary: latest.summary,
+        previous_promises: safeJsonParse(latest.promises_json, []),
+        previous_risks: safeJsonParse(latest.risks_json, []),
+        previous_sentiment: latest.sentiment,
+      };
+    } else {
+      visit.previous_visit_context = {
+        is_revisit: false,
+        visit_number: 1,
+        last_visited: null,
+        last_summary: null,
+        previous_promises: [],
+        previous_risks: [],
+        previous_sentiment: null,
+      };
+    }
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO visits (
+      id, visitor_id, visitor_name, created_at, host_key, client_name, role, visit_type,
+      language_detected, transcript, summary, promises_json, host_promises_json,
+      visitor_promises_json, speaker_turns_json, speaker_mode, duration_seconds,
+      order_items_json, risks_json, next_action, due_date, sentiment,
+      confidence_flags_json, follow_up_message_hi_en, follow_up_message_en,
+      previous_visit_context_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(
+      visit.id,
+      visit.visitor_id,
+      visit.visitor_name,
+      visit.created_at,
+      visit.host_key,
+      visit.client_name,
+      visit.role,
+      visit.visit_type,
+      visit.language_detected,
+      visit.transcript,
+      visit.summary,
+      JSON.stringify(visit.promises),
+      JSON.stringify(visit.host_promises),
+      JSON.stringify(visit.visitor_promises),
+      JSON.stringify(visit.speaker_turns),
+      visit.speaker_mode,
+      visit.duration_seconds,
+      JSON.stringify(visit.order_items),
+      JSON.stringify(visit.risks_or_objections),
+      visit.next_action,
+      visit.due_date,
+      visit.sentiment,
+      JSON.stringify(visit.confidence_flags),
+      visit.follow_up_message_hi_en,
+      visit.follow_up_message_en,
+      JSON.stringify(visit.previous_visit_context)
+    )
+    .run();
+
+  return jsonResp(visit, 200);
 }
+
+// ---------------------------------------------------------------------------
+// Router
+// ---------------------------------------------------------------------------
 
 export default {
   async fetch(request, env) {
@@ -622,53 +921,103 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    // Public routes
     if (request.method === "GET" && (path === "/api/health" || path === "/health")) {
       return jsonResp({
         status: "ok",
         runtime: "cloudflare-worker",
+        storage: env.DB ? "d1" : "missing",
+        auth: Boolean(env.AUTH_SECRET),
         provider: getActiveProvider(env),
       });
     }
 
-    if (request.method === "POST" && path === "/api/analyze") {
-      return handleAnalyze(request, env);
+    if (request.method === "POST" && path === "/api/auth/register") {
+      return handleRegister(request, env);
+    }
+    if (request.method === "POST" && path === "/api/auth/login") {
+      return handleLogin(request, env);
     }
 
-    if (request.method === "GET" && path === "/api/visits") {
-      return jsonResp({ visits: memoryVisits });
-    }
-
-    if (request.method === "DELETE" && path.startsWith("/api/visits/")) {
-      const id = decodeURIComponent(path.slice("/api/visits/".length));
-      const before = memoryVisits.length;
-      memoryVisits = memoryVisits.filter((v) => v.id !== id);
-      if (memoryVisits.length === before) return jsonResp({ detail: `Visit '${id}' not found.` }, 404);
-      return jsonResp({ deleted: true, id });
-    }
-
-    if (request.method === "GET" && path === "/api/hosts") {
-      return jsonResp({ hosts: groupHosts(memoryVisits) });
-    }
-
-    if (request.method === "GET" && path.startsWith("/api/hosts/")) {
-      const key = decodeURIComponent(path.slice("/api/hosts/".length)).toLowerCase();
-      const host = groupHosts(memoryVisits).find((h) => h.host_key === key);
-      if (!host) return jsonResp({ detail: `Host '${key}' not found.` }, 404);
-      return jsonResp(host);
-    }
-
+    // Legacy empty samples route (mock data wiped)
     if (request.method === "GET" && path === "/api/samples") {
-      return jsonResp({ samples: SAMPLES });
+      return jsonResp({ samples: [] });
     }
 
-    if (request.method === "GET" && path === "/api/manager-summary") {
-      return jsonResp(buildManagerSummary(memoryVisits));
+    // Protected API routes
+    if (path.startsWith("/api/")) {
+      const { user, error } = await requireAuth(request, env);
+      if (error) return error;
+
+      if (request.method === "GET" && path === "/api/auth/me") {
+        return jsonResp({ user });
+      }
+
+      if (request.method === "POST" && path === "/api/analyze") {
+        return handleAnalyze(request, env, user);
+      }
+
+      if (request.method === "GET" && path === "/api/visits") {
+        const visitorFilter = url.searchParams.get("visitor_id");
+        const visits = await listScopedVisits(env, user, visitorFilter);
+        return jsonResp({ visits });
+      }
+
+      if (request.method === "DELETE" && path.startsWith("/api/visits/")) {
+        const id = decodeURIComponent(path.slice("/api/visits/".length));
+        const existing = await env.DB.prepare("SELECT id, visitor_id FROM visits WHERE id = ?")
+          .bind(id)
+          .first();
+        if (!existing) return jsonResp({ detail: `Visit '${id}' not found.` }, 404);
+        if (user.role !== "manager" && existing.visitor_id !== user.id) {
+          return jsonResp({ detail: "You can only delete your own visits." }, 403);
+        }
+        await env.DB.prepare("DELETE FROM visits WHERE id = ?").bind(id).run();
+        return jsonResp({ deleted: true, id });
+      }
+
+      if (request.method === "GET" && path === "/api/hosts") {
+        const visits = await listScopedVisits(env, user);
+        return jsonResp({ hosts: groupHosts(visits) });
+      }
+
+      if (request.method === "GET" && path.startsWith("/api/hosts/")) {
+        const key = decodeURIComponent(path.slice("/api/hosts/".length)).toLowerCase();
+        const visits = await listScopedVisits(env, user);
+        const host = groupHosts(visits).find((h) => h.host_key === key);
+        if (!host) return jsonResp({ detail: `Host '${key}' not found.` }, 404);
+        return jsonResp(host);
+      }
+
+      if (request.method === "GET" && path === "/api/visitors") {
+        if (user.role !== "manager") {
+          return jsonResp({ detail: "Manager access required." }, 403);
+        }
+        const { results } = await env.DB.prepare(
+          `SELECT u.id, u.name, u.email, u.created_at,
+                  COUNT(v.id) AS visit_count,
+                  MAX(v.created_at) AS last_visit_at
+           FROM users u
+           LEFT JOIN visits v ON v.visitor_id = u.id
+           WHERE u.role = 'visitor'
+           GROUP BY u.id
+           ORDER BY COALESCE(MAX(v.created_at), u.created_at) DESC`
+        ).all();
+        return jsonResp({ visitors: results || [] });
+      }
+
+      if (request.method === "GET" && path === "/api/manager-summary") {
+        const visits = await listScopedVisits(env, user);
+        return jsonResp(buildManagerSummary(visits));
+      }
+
+      return jsonResp({ detail: "Not found" }, 404);
     }
 
-    if (!path.startsWith("/api/") && path !== "/health" && env.ASSETS) {
+    // Serve SPA frontend assets for all non-API routes
+    if (env.ASSETS) {
       return env.ASSETS.fetch(request);
     }
-
     return jsonResp({ detail: "Not found" }, 404);
   },
 };

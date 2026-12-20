@@ -2,6 +2,11 @@ name = "fieldnote-ai-backend"
 main = "worker.js"
 compatibility_date = "2026-12-07"
 
+[[d1_databases]]
+binding = "DB"
+database_name = "fieldnote-db"
+database_id = "a8e016af-5830-4515-8f07-65b302730c88"
+
 [assets]
 directory = "../frontend/dist"
 binding = "ASSETS"
