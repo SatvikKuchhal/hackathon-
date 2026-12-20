@@ -1,0 +1,894 @@
+{
+  "base_url": "https://fieldnote-ai-backend.yashawachar101.workers.dev",
+  "provider_info": {
+    "status": "ok",
+    "runtime": "cloudflare-worker",
+    "storage": "d1",
+    "auth": true,
+    "provider": "groq-proxy",
+    "groq_keys_configured": 0,
+    "groq_proxy_enabled": true
+  },
+  "tested_as": "rahulverma@gmail.com",
+  "captured_at": "2026-12-20T15:25:43",
+  "results": [
+    {
+      "clip_id": "clip_01",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.10.57 PM.mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 2.59,
+      "visit_id": "visit_c4b73de4",
+      "output": {
+        "id": "visit_c4b73de4",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:54:15",
+        "host_key": null,
+        "role": "general",
+        "transcript": "[Music playing in the background with no audible business conversation]",
+        "language_detected": "hindi",
+        "client_name": null,
+        "visit_type": "field_visit",
+        "summary": "The audio contains mostly ambient background music and noise with no clear conversation or business discussion related to a field visit.",
+        "promises": [],
+        "host_promises": [],
+        "visitor_promises": [],
+        "speaker_turns": [
+          {
+            "speaker": "Unknown",
+            "text": "[Music and ambient noise]"
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [],
+        "risks_or_objections": [],
+        "next_action": null,
+        "due_date": null,
+        "sentiment": "neutral",
+        "confidence_flags": [
+          "No clear conversation detected in audio, only background music.",
+          "Client name, order items, and promises are missing due to lack of speech.",
+          "Client name not clearly heard"
+        ],
+        "follow_up_message_hi_en": "Hello, visit ke dauran koi baat nahi ho paayi. Kya hum baad mein connect kar sakte hain?",
+        "follow_up_message_en": "Hello, we couldn't connect properly during the visit. Can we connect later?",
+        "previous_visit_context": null
+      }
+    },
+    {
+      "clip_id": "clip_02",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.10.58 PM.mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 11.34,
+      "visit_id": "visit_1cb3b00a",
+      "output": {
+        "id": "visit_1cb3b00a",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:54:28",
+        "host_key": "patel-cold-store",
+        "role": "general",
+        "transcript": "Are haan ji, abhi jo Patidar cold store hai na, waha se nikal raha hu. Bahaar yaar thoda shor hai to traffic ki wajah se. To waha wo kya hai waha pe short circuit ki wajah se ek freezer unit kharab ho gaya hai. Abhi jo apne malik Patidar hai na, unse bola hai ki electrician ki report aana pending hai. To I think shyad wo Thursday tak to mil hi jayegi. Nuksan jo hai lagbhag 120000 ke aaspas ka hai, par abhi ruk jao, bill verify karte hain, ususse pehle to hum kuch keh nahi sakte. Waise risk yeh hai ki jo wiring hai apni purani thi, to jo fire safety certificate hai na, wo bhi expire ho chuka hai. To shyad, shyad main aisa bol raha hu ki claim reject bhi kar de wo, keh nahi sakte kuch. Agar wo na kare to badhiya rahe. Waise agla step yeh hai ki apna jo electric electrical inspection report hai na, wo collect karke, underwriting team se verify karke unse consultation karna padega. Tabhi kuch bol sakte hain ki kya hai, tabhi hum thoda sure surety rakh sakte hain is cheez pe.",
+        "language_detected": "hinglish",
+        "client_name": "Patel Cold Store",
+        "visit_type": "Site Inspection / Damage Assessment",
+        "summary": "Visited Patel Cold Store where a freezer unit was damaged due to a short circuit caused by traffic noise/congestion issues. Estimated loss is around 1.2 lakh INR. Awaiting the electrician's report (expected by Thursday, 2026-12-24). Fire safety certificate has expired, raising potential claim rejection risks. Next steps involve collecting the electrical inspection report and verifying it with the underwriting team.",
+        "promises": [
+          "Collect the electrical inspection report and verify with underwriting team"
+        ],
+        "host_promises": [],
+        "visitor_promises": [
+          "Collect the electrical inspection report and verify with underwriting team"
+        ],
+        "speaker_turns": [
+          {
+            "speaker": "Visitor",
+            "text": "Are haan ji, abhi jo Patidar cold store hai na, waha se nikal raha hu. Bahaar yaar thoda shor hai to traffic ki wajah se. To waha wo kya hai waha pe short circuit ki wajah se ek freezer unit kharab ho gaya hai."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Abhi jo apne malik Patidar hai na, unse bola hai ki electrician ki report aana pending hai. To I think shyad wo Thursday tak to mil hi jayegi."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Nuksan jo hai lagbhag 120000 ke aaspas ka hai, par abhi ruk jao, bill verify karte hain, ususse pehle to hum kuch keh nahi sakte."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Waise risk yeh hai ki jo wiring hai apni purani thi, to jo fire safety certificate hai na, wo bhi expire ho chuka hai. To shyad, shyad main aisa bol raha hu ki claim reject bhi kar de wo, keh nahi sakte kuch."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Agar wo na kare to badhiya rahe. Waise agla step yeh hai ki apna jo electric electrical inspection report hai na, wo collect karke, underwriting team se verify karke unse consultation karna padega."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Tabhi kuch bol sakte hain ki kya hai, tabhi hum thoda sure surety rakh sakte hain is cheez pe."
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [],
+        "risks_or_objections": [
+          "Fire safety certificate expired",
+          "Potential claim rejection risk due to old wiring and expired certificate"
+        ],
+        "next_action": "Collect the electrical inspection report and verify with underwriting team",
+        "due_date": "2026-12-24",
+        "sentiment": "neutral",
+        "confidence_flags": [],
+        "follow_up_message_hi_en": "Hello Patel Cold Store ji, aapke freezer damage aur electrical inspection report (expected by Thursday, 24th Dec) ke regarding follow-up ke liye call kiya tha. Underwriting team se verify karne ke baad aage process karenge.",
+        "follow_up_message_en": "Hello Patel Cold Store, following up regarding the freezer damage assessment and the electrical inspection report expected by Thursday, December 24th. We will proceed further after verification with the underwriting team.",
+        "previous_visit_context": {
+          "is_revisit": false,
+          "visit_number": 1,
+          "last_visited": null,
+          "last_summary": null,
+          "previous_promises": [],
+          "previous_risks": [],
+          "previous_sentiment": null
+        }
+      }
+    },
+    {
+      "clip_id": "clip_03",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.10.58 PM (1).mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 8.62,
+      "visit_id": "visit_57665950",
+      "output": {
+        "id": "visit_57665950",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:54:38",
+        "host_key": "dr-rajeev-kulkarni",
+        "role": "pharma",
+        "transcript": "Aaj main gaya tha City, Sorry, Apollo Wellness Clinic mein. Doctor Rajeev Kulkarni se milne. Humne Cardio Safe 20mg tablet discuss ki. Unhone bola pehle 10 boxes, nahi nahi nahi, 10 nahi, 15 boxes sample ke liye rakh lo unke senior clinic mein. Toh meeting toh casual hi rahi thodi kyunki woh bol rahe the abhi unke existing brand ke sath patients comfortable hain. I think unko switch karne mein thoda time lagega. Next follow-up Wednesday - wait, wait. Wednesday ko toh hospital mein surgery hai. Toh I think Friday 25th December ko clinic pe milenge clinical trial PDF lekar. Tabhi baat karte hain kya hota hai.",
+        "language_detected": "hinglish",
+        "client_name": "Dr. Rajeev Kulkarni",
+        "visit_type": "Doctor Clinic Visit",
+        "summary": "Visitor met Dr. Rajeev Kulkarni at Apollo Wellness Clinic to discuss Cardio Safe 20mg tablets. Initially 10 boxes were discussed, but finalized to 15 boxes of samples for his senior clinic. The doctor is currently comfortable with his existing brand, so switching will take time. Next follow-up is planned for Friday, December 25th, 2026 at the clinic with trial PDFs.",
+        "promises": [
+          "Provide 15 boxes of samples",
+          "Bring clinical trial PDF on next visit"
+        ],
+        "host_promises": [],
+        "visitor_promises": [
+          "Provide 15 boxes of samples",
+          "Bring clinical trial PDF on next visit"
+        ],
+        "speaker_turns": [
+          {
+            "speaker": "Visitor",
+            "text": "Aaj main gaya tha City, Sorry, Apollo Wellness Clinic mein. Doctor Rajeev Kulkarni se milne. Humne Cardio Safe 20mg tablet discuss ki. Unhone bola pehle 10 boxes, nahi nahi nahi, 10 nahi, 15 boxes sample ke liye rakh lo unke senior clinic mein."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Toh meeting toh casual hi rahi thodi kyunki woh bol rahe the abhi unke existing brand ke sath patients comfortable hain. I think unko switch karne mein thoda time lagega."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Next follow-up Wednesday - wait, wait. Wednesday ko toh hospital mein surgery hai. Toh I think Friday 25th December ko clinic pe milenge clinical trial PDF lekar. Tabhi baat karte hain kya hota hai."
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [
+          {
+            "item": "Cardio Safe 20mg samples",
+            "qty": "15 boxes"
+          }
+        ],
+        "risks_or_objections": [
+          "Patients are currently comfortable with the doctor's existing brand",
+          "Switching to the new brand will take time"
+        ],
+        "next_action": "Visit the clinic with clinical trial PDF and sample boxes",
+        "due_date": "2026-12-25",
+        "sentiment": "neutral",
+        "confidence_flags": [],
+        "follow_up_message_hi_en": "Hello Dr. Kulkarni, meeting ke liye thank you. Main Friday, 25 December ko 15 boxes sample aur clinical trial PDF ke sath clinic par milunga.",
+        "follow_up_message_en": "Hello Dr. Kulkarni, thank you for your time today. I will visit your clinic on Friday, December 25th with 15 sample boxes and clinical trial PDFs as discussed.",
+        "previous_visit_context": {
+          "is_revisit": false,
+          "visit_number": 1,
+          "last_visited": null,
+          "last_summary": null,
+          "previous_promises": [],
+          "previous_risks": [],
+          "previous_sentiment": null
+        }
+      }
+    },
+    {
+      "clip_id": "clip_04",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.10.58 PM (2).mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 6.08,
+      "visit_id": "visit_b4dcf6c3",
+      "output": {
+        "id": "visit_b4dcf6c3",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:54:46",
+        "host_key": "dr-ananya-deshmukh",
+        "role": "pharma",
+        "transcript": "Doctor Ananya Deshmukh at Care Plus Clinic Bandra. Just finished the meeting. So unko hamare nayi pediatric syrup Ceefa Plus ke bare mein details kiya aur 12 physician sample drops kiye hain. Doctor madam ne bola hai ki agle hafte se apne OPD patients ko prescribe karke dengi aur feedback bhi share karengi. Objection ye aaya hai ki nearby chemist Medlife Pharmacy pe hamara stock easily available nahi rehta hai. So mera next plan hai ki aaj sham Medlife chemist se milke 15 strips ke initial stock ensure karna aur 22 Tuesday tak doctor se follow up bhi lena hai.",
+        "language_detected": "hinglish",
+        "client_name": "Dr. Ananya Deshmukh",
+        "visit_type": "Doctor detailing and sample drop",
+        "summary": "Visited Dr. Ananya Deshmukh at Care Plus Clinic, Bandra. Discussed the new pediatric syrup Ceefa Plus and dropped 12 physician sample drops. The doctor agreed to prescribe it to OPD patients starting next week and share feedback. An objection was raised that stock is not easily available at the nearby chemist Medlife Pharmacy, so the visitor planned to meet the Medlife chemist today evening to ensure initial stock of 15 strips, followed by a doctor follow-up by Tuesday, December 22.",
+        "promises": [
+          "Ensure initial stock of 15 strips at Medlife Pharmacy",
+          "Prescribe Ceefa Plus to OPD patients from next week and share feedback",
+          "Doctor follow-up by Tuesday"
+        ],
+        "host_promises": [
+          "Prescribe Ceefa Plus to OPD patients from next week",
+          "Share feedback"
+        ],
+        "visitor_promises": [
+          "Ensure initial stock of 15 strips at Medlife Pharmacy by today evening",
+          "Follow up with the doctor by Tuesday, December 22"
+        ],
+        "speaker_turns": [
+          {
+            "speaker": "Visitor",
+            "text": "Doctor Ananya Deshmukh at Care Plus Clinic Bandra. Just finished the meeting. So unko hamare nayi pediatric syrup Ceefa Plus ke bare mein details kiya aur 12 physician sample drops kiye hain. Doctor madam ne bola hai ki agle hafte se apne OPD patients ko prescribe karke dengi aur feedback bhi share karengi. Objection ye aaya hai ki nearby chemist Medlife Pharmacy pe hamara stock easily available nahi rehta hai. So mera next plan hai ki aaj sham Medlife chemist se milke 15 strips ke initial stock ensure karna aur 22 Tuesday tak doctor se follow up bhi lena hai."
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [],
+        "risks_or_objections": [
+          "Stock is not easily available at the nearby chemist Medlife Pharmacy"
+        ],
+        "next_action": "Meet Medlife Pharmacy chemist for initial stock and follow up with Dr. Ananya Deshmukh",
+        "due_date": "2026-12-22",
+        "sentiment": "positive",
+        "confidence_flags": [],
+        "follow_up_message_hi_en": "Hello Dr. Ananya, thank you for your time today at Care Plus Clinic. We are excited about Ceefa Plus and will ensure availability at Medlife Pharmacy by this evening. I will follow up with you on Tuesday. Regards.",
+        "follow_up_message_en": "Hello Dr. Ananya, thank you for your time today at Care Plus Clinic. We are excited about Ceefa Plus and will ensure availability at Medlife Pharmacy by this evening. I will follow up with you on Tuesday. Regards.",
+        "previous_visit_context": {
+          "is_revisit": false,
+          "visit_number": 1,
+          "last_visited": null,
+          "last_summary": null,
+          "previous_promises": [],
+          "previous_risks": [],
+          "previous_sentiment": null
+        }
+      }
+    },
+    {
+      "clip_id": "clip_05",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.10.59 PM.mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 6.45,
+      "visit_id": "visit_be1398e3",
+      "output": {
+        "id": "visit_be1398e3",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:54:54",
+        "host_key": "sharma-general-store-indore-east-outlet",
+        "role": "fmcg",
+        "transcript": "",
+        "language_detected": "hinglish",
+        "client_name": "Sharma General Store (Indore East Outlet)",
+        "visit_type": "store visit / order collection",
+        "summary": "Visitor visited Sharma General Store (Indore East Outlet). The store owner promised to clear pending payments by Wednesday, December 23 via NEFT. They also placed a repeat order for 20 cartons of Fortune cooking oil and 10 cartons of Aashirvaad aata. An objection was raised regarding a competitor offering a 5% discount, making margins tight. Visitor's next action is to WhatsApp the invoice tomorrow morning and confirm delivery slot.",
+        "promises": [
+          "Pending payment clearance by Wednesday via NEFT",
+          "Delivery of 20 cartons Fortune oil and 10 cartons Aashirvaad aata"
+        ],
+        "host_promises": [
+          "Pending payment will be cleared by Wednesday, 23rd December via NEFT"
+        ],
+        "visitor_promises": [
+          "Send invoice on WhatsApp tomorrow morning",
+          "Confirm delivery slot"
+        ],
+        "speaker_turns": [
+          {
+            "speaker": "Visitor",
+            "text": "Abhi Sharma General Store se main nikla hoon, Indore East wala outlet tha. Unhone bola jo pending payment hai, woh unhein Wednesday 23 December tak mujhe dene hain, aur NEFT se dena hai. Unhone 20 carton Fortune cooking oil aur 10 carton Aashirvaad aata ka repeat order bhi diya hai. Toh ek chhota objection yeh tha ki ek competitor hai, unko 5% discount offer kar raha hai, toh margin thoda tight feel ho raha hai. Toh mera, mera next action kal subah unhein invoice WhatsApp karni hai aur delivery slot confirm karna hai. Overall meeting kaafi achhi thi, positive thi."
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [
+          {
+            "item": "Fortune cooking oil",
+            "qty": "20 cartons"
+          },
+          {
+            "item": "Aashirvaad aata",
+            "qty": "10 cartons"
+          }
+        ],
+        "risks_or_objections": [
+          "Competitor is offering a 5% discount, causing tight margins for the retailer."
+        ],
+        "next_action": "WhatsApp the invoice tomorrow morning and confirm the delivery slot",
+        "due_date": "2026-12-21",
+        "sentiment": "positive",
+        "confidence_flags": [],
+        "follow_up_message_hi_en": "Namaste Sharma ji, Sharma General Store ke order aur pending payment (23 Dec tak NEFT) ke liye thank you. Kal subah aapko invoice WhatsApp kar di jayegi aur delivery slot confirm kar denge.",
+        "follow_up_message_en": "Hello Sharma ji, thank you for your order and confirming the pending payment clearance by Dec 23 via NEFT. We will WhatsApp the invoice to you tomorrow morning and confirm the delivery slot.",
+        "previous_visit_context": {
+          "is_revisit": false,
+          "visit_number": 1,
+          "last_visited": null,
+          "last_summary": null,
+          "previous_promises": [],
+          "previous_risks": [],
+          "previous_sentiment": null
+        }
+      }
+    },
+    {
+      "clip_id": "clip_06",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.10.59 PM (1).mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 5.17,
+      "visit_id": "visit_07f96e42",
+      "output": {
+        "id": "visit_07f96e42",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:55:00",
+        "host_key": "kothari-textiles",
+        "role": "general",
+        "transcript": "[Audio attached — transcribe accurately in Hinglish and separate Visitor vs Host voices]",
+        "language_detected": "hinglish",
+        "client_name": "Kothari Textiles",
+        "visit_type": "site visit / damage assessment",
+        "summary": "Visitor visited Kothari Textiles warehouse in Bhiwandi following a minor fire. Approximately 30% of packaging material was burnt. Exact stock and loss figures are pending verification. The brigade report is expected by Thursday, 24th December. Concerns were raised about potential damage to CCTV and DVR equipment due to smoke. The forensic vendor also called for recovery.",
+        "promises": [
+          "Brigade report to be provided by Thursday, 24th December"
+        ],
+        "host_promises": [],
+        "visitor_promises": [
+          "Follow up on brigade report and forensic vendor verification"
+        ],
+        "speaker_turns": [
+          {
+            "speaker": "Visitor",
+            "text": "Hey, wo jo Kothari Textiles wale hain, us fire ki kya update de rahe?"
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Sir, just visited Kothari Textiles warehouse in Bhiwandi. Back godown mein minor fire hui thi. To I think approximately 30% packaging material jal gaya hai."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Any exact loss figure? Or phir brigade report mili hai bas."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Exact figures to abhi stock headed ke baad hi pata chalega. Kothari ji keh rahe the ki roughly 3 lakh se zyada ka ho sakta hai. Abhi fire brigade report aayi nahi hai."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "To unhone promise kiya hai ki Thursday 24 December tak forward kar denge."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Okay, risks kya lag rahi hai? Problem ho sakti hai aage?"
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Maine concern, main concern to ye hai ki kuch CCTV DVR jo wo hain wo smoke mein bhi damage ho gaye hain."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "To cause verification mein issue aa sakta hai."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Kal mujhe forensic wale vendor hain na unka bhi call aaya tha recovery ke liye, to unse baat karke main tumko clear kar paunga."
+          },
+          {
+            "speaker": "Host",
+            "text": "Haan chalo theek hai, damage wamage ka to hum dekh sakte hain. But aur batao aap, aapka kaisa chal raha hai? Aapke gharwale kaise hain sare?"
+          },
+          {
+            "speaker": "Host",
+            "text": "Haan theek hi hai basically, lekin dekha jaye to abhi ye damage ke karan meri bahut tension mein main ho chuka hu."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "So ye ye ye issue ke karan main bahut mentally stored hu, raat din bhar so nahi pa raha hu, mere gharwale bhi soch rahe hain, iska jaldi se koi fix karo yaar."
+          },
+          {
+            "speaker": "Host",
+            "text": "Are main to ye bolta hu itna zyada tension lene ki zaroorat nahi hai, apan wo unse baat ho gayi hai brigade walo se to wo bhi report taiyar kar denge, thoda report mein dikkat aayi to hum report upar niche ki bhi karwa sakte hain."
+          },
+          {
+            "speaker": "Host",
+            "text": "To I think itna problem lene ki tumhe zaroorat nahi hai, ho jayega."
+          },
+          {
+            "speaker": "Host",
+            "text": "Dekh lo wahan jo CCTV wale jo do bande the unke hum mere ko bahut doubt ho raha hai, unpe thoda dhyan dena wo kuch chedkhani kar sakte hain."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Nahi nahi wo kuch nahi karenge, unse meri baat ho gayi hai aur waise batao aapka beta kya kar raha hai abhi? Wo to engineering ki preparation kar raha tha na?"
+          },
+          {
+            "speaker": "Host",
+            "text": "Haan wo uska bhi sahi chal raha hai, abhi to do teen din se main usse baat nahi kar pa raha hu, isi pe busy hu."
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [],
+        "risks_or_objections": [
+          "CCTV and DVR damaged by smoke, potentially affecting cause verification",
+          "Estimated loss over 3 lakhs awaiting stock check and fire brigade report",
+          "Host experiencing high stress due to the incident"
+        ],
+        "next_action": "Wait for fire brigade report and coordinate with forensic vendor",
+        "due_date": "2026-12-24",
+        "sentiment": "neutral",
+        "confidence_flags": [],
+        "follow_up_message_hi_en": "Hi, Kothari Textiles ke fire incident ke regarding baat hui thi. Fire brigade report Thursday, 24th December tak milne ki umeed hai. Tab tak CCTV/DVR aur forensic verification par dhyan rakhenge.",
+        "follow_up_message_en": "Hi, following up on the fire incident at Kothari Textiles. The fire brigade report is expected by Thursday, 24th December. We will monitor the CCTV/DVR and forensic verification status accordingly.",
+        "previous_visit_context": {
+          "is_revisit": true,
+          "visit_number": 2,
+          "last_visited": "2026-12-20T08:48:32",
+          "last_summary": "The field rep visited Kothari Textiles in Bhiwandi following a minor fire in the godown that damaged packaging material (estimated around 30% or roughly 3 lakh INR worth of stock). The exact loss will be clear after stock-taking. The fire brigade promised the final report by Thursday, December 24, 2026. The rep and host also discussed potential issues with CCTV/DVR equipment affected by smoke and forensic vendor recovery. The host is stressed and unable to sleep, but the rep reassured him that the situation will be managed.",
+          "previous_promises": [
+            "Fire brigade to provide the fire report by Thursday, 24 December 2026"
+          ],
+          "previous_risks": [
+            "Approximately 30% packaging material damaged by fire (approx 3 lakh INR)",
+            "CCTV/DVR damaged by smoke, potential complications with cause verification",
+            "Host is highly stressed and losing sleep over the incident",
+            "Host suspects potential tampering by the CCTV technicians"
+          ],
+          "previous_sentiment": "negative"
+        }
+      }
+    },
+    {
+      "clip_id": "clip_07",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.10.59 PM (2).mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 3.78,
+      "visit_id": "visit_35216ac0",
+      "output": {
+        "id": "visit_35216ac0",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:55:06",
+        "host_key": "metro-cash-carry-pune-branch",
+        "role": "general",
+        "transcript": "Hey Lison, met the procurement manager at Metro Cash and Carry, Pune branch. Pretty solid discussion. They have confirmed a bulk order, I think 50 cartons of Basmati rice, five packets, 30 crates of sunflower oil, 100 packets of masala oats, and 25 cases of mango juice tetra packs. Payment they agreed to clear 50% advance, roughly 85,000 rupees by Tuesday, 22nd December and balance on delivery. Ah, that's all good. Only concern that is the warehouse space constraint before year end. I need to coordinate split delivery slots with our logistic manager and send the realized performa invoice with a 2% volume discount.",
+        "language_detected": "english",
+        "client_name": "Metro Cash & Carry (Pune Branch)",
+        "visit_type": "Procurement Manager Meeting",
+        "summary": "The visitor met the procurement manager at Metro Cash & Carry's Pune branch. They confirmed a bulk order including Basmati rice, sunflower oil, masala oats, and mango juice. The client agreed to clear 50% advance payment (approx Rs. 85,000) by Tuesday, December 22nd, with the remaining balance due upon delivery. There is a warehouse space constraint concern before year-end requiring split delivery coordination with the logistics manager.",
+        "promises": [
+          "Clear 50% advance payment by Tuesday, Dec 22",
+          "Coordinate split delivery slots with logistics manager due to warehouse space constraints"
+        ],
+        "host_promises": [
+          "Clear 50% advance payment (approx Rs. 85,000) by Tuesday, December 22nd"
+        ],
+        "visitor_promises": [
+          "Coordinate split delivery slots with logistics manager and send realized proforma invoice with 2% volume discount"
+        ],
+        "speaker_turns": [
+          {
+            "speaker": "Visitor",
+            "text": "Hey Lison, met the procurement manager at Metro Cash and Carry, Pune branch. Pretty solid discussion. They have confirmed a bulk order, I think 50 cartons of Basmati rice, five packets, 30 crates of sunflower oil, 100 packets of masala oats, and 25 cases of mango juice tetra packs."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Payment they agreed to clear 50% advance, roughly 85,000 rupees by Tuesday, 22nd December and balance on delivery."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Ah, that's all good. Only concern that is the warehouse space constraint before year end. I need to coordinate split delivery slots with our logistic manager and send the realized performa invoice with a 2% volume discount."
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [
+          {
+            "item": "Basmati rice",
+            "qty": "50 cartons (5 packets each)"
+          },
+          {
+            "item": "Sunflower oil",
+            "qty": "30 crates"
+          },
+          {
+            "item": "Masala oats",
+            "qty": "100 packets"
+          },
+          {
+            "item": "Mango juice tetra packs",
+            "qty": "25 cases"
+          }
+        ],
+        "risks_or_objections": [
+          "Warehouse space constraint before year end"
+        ],
+        "next_action": "Coordinate split delivery slots with logistics manager and send realized proforma invoice with 2% volume discount",
+        "due_date": "2026-12-22",
+        "sentiment": "positive",
+        "confidence_flags": [],
+        "follow_up_message_hi_en": "Hi Metro Cash & Carry team, thank you for confirming the bulk order for rice, oil, oats, and mango juice. As discussed, we are coordinating the split delivery slots with our logistics team and look forward to the 50% advance payment (approx. Rs. 85,000) by Tuesday, 22nd December.",
+        "follow_up_message_en": "Hi Metro Cash & Carry team, thank you for confirming the bulk order for rice, oil, oats, and mango juice. As discussed, we are coordinating the split delivery slots with our logistics team and look forward to the 50% advance payment (approx. Rs. 85,000) by Tuesday, 22nd December.",
+        "previous_visit_context": {
+          "is_revisit": false,
+          "visit_number": 1,
+          "last_visited": null,
+          "last_summary": null,
+          "previous_promises": [],
+          "previous_risks": [],
+          "previous_sentiment": null
+        }
+      }
+    },
+    {
+      "clip_id": "clip_08",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.10.59 PM (3).mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 11.56,
+      "visit_id": "visit_1cdae718",
+      "output": {
+        "id": "visit_1cdae718",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:55:19",
+        "host_key": "gupta-ji",
+        "role": "general",
+        "transcript": "Ya Gupta Kirana store pe kaafi garam mahol tha aaj. Pichli jo delivery thi uske 6 boxes ke biscuit toot phoot ke aaye the unhe aur abhi tak credit bhi credit note bhi nahi mila hai unhe. Gupta ji seedha bol rahe the ki replacement nahi hui to next month se wo competitor brand ki taraf shift kar denge jo ki bahut problem ki baat hai. Maine unko promise kiya tha ki like 21 December tak Monday tak unko six box ka replacement dispatch karwa dunga aur ek 4500 rupees ka credit note bhi erase karwa dunga. Waise koi naya order to dispatch nahi kiya hai inhone aaj. But urgent basis pe warehouse team ko accelerate karke replacement confirm karna padega nahi to ek accha customer hamare hath se chala jayega. To jitni jaldi ho sake ek dispatch raise karwao aur jitna bhi sara kaam hai usko bhi khatam karo.",
+        "language_detected": "hinglish",
+        "client_name": "Gupta Ji",
+        "visit_type": "Complaint / Replacement / Service Visit",
+        "summary": "Gupta Kirana Store received 6 boxes of broken biscuits in the last delivery, and the credit note is also pending. Gupta Ji threatened to switch to a competitor brand from next month if not resolved. The visitor promised to deliver 6 replacement boxes and process a 4500 Rs credit note by Monday, 2026-12-21. Urgent escalation to the warehouse team is required to retain this customer.",
+        "promises": [
+          "Dispatch 6 boxes of replacement biscuits by Monday",
+          "Erase/adjust credit note worth 4500 rupees"
+        ],
+        "host_promises": [],
+        "visitor_promises": [
+          "Dispatch 6 replacement boxes by Monday (2026-12-21)",
+          "Process Rs 4500 credit note"
+        ],
+        "speaker_turns": [
+          {
+            "speaker": "Visitor",
+            "text": "Ya Gupta Kirana store pe kaafi garam mahol tha aaj. Pichli jo delivery thi uske 6 boxes ke biscuit toot phoot ke aaye the unhe aur abhi tak credit bhi credit note bhi nahi mila hai unhe. Gupta ji seedha bol rahe the ki replacement nahi hui to next month se wo competitor brand ki taraf shift kar denge jo ki bahut problem ki baat hai."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Maine unko promise kiya tha ki like 21 December tak Monday tak unko six box ka replacement dispatch karwa dunga aur ek Rs 4500 ka credit note bhi erase karwa dunga."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Waise koi naya order to dispatch nahi kiya hai inhone aaj, but urgent basis pe warehouse team ko accelerate karke replacement confirm karna padega nahi to ek accha customer hamare hath se chala jayega."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "To jitni jaldi ho sake ek dispatch raise karwao aur jitna bhi sara kaam hai usko bhi khatam karo."
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [],
+        "risks_or_objections": [
+          "6 boxes of biscuits were broken/damaged in delivery",
+          "Credit note pending",
+          "Customer threatened to switch to competitor brand next month"
+        ],
+        "next_action": "Accelerate with warehouse team to dispatch 6 replacement boxes and process Rs 4500 credit note",
+        "due_date": "2026-12-21",
+        "sentiment": "negative",
+        "confidence_flags": [],
+        "follow_up_message_hi_en": "Hi Gupta Ji, apologies for the damaged biscuit boxes and delayed credit note in the last delivery. I have noted your concern and am personally ensuring that 6 replacement boxes along with your Rs 4500 credit note are dispatched by Monday, 21st December. Thank you for your patience.",
+        "follow_up_message_en": "Hi Gupta Ji, apologies for the damaged biscuit boxes and delayed credit note in the last delivery. I have noted your concern and am personally ensuring that 6 replacement boxes along with your Rs 4500 credit note are dispatched by Monday, 21st December. Thank you for your patience.",
+        "previous_visit_context": {
+          "is_revisit": false,
+          "visit_number": 1,
+          "last_visited": null,
+          "last_summary": null,
+          "previous_promises": [],
+          "previous_risks": [],
+          "previous_sentiment": null
+        }
+      }
+    },
+    {
+      "clip_id": "clip_09",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.11.00 PM.mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 5.41,
+      "visit_id": "visit_52da0eb5",
+      "output": {
+        "id": "visit_52da0eb5",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:55:26",
+        "host_key": "agarwal-ji",
+        "role": "general",
+        "transcript": "Namaste Agarwal ji, kaise ho? Aaj naye stock ka puchna tha. Pichla wala bhi payment pending hua hai aapka.\nHaan beta, aao na. Suno, pichla jo 18000 rupees the na, uska bill hai. To woh abhi Saturday 26th December tak bhej dunga main tumhe. Abhi yaar thoda cash flow manda chal raha hai, to samajh jao thoda.\nTheek hai, koi baat nahi. Order mein is hafte ho gaya ya agle hafte?\nHaan, mujhe 25 cartons chay patti de do, daal do aur 12 boxes detergent ke bhi chalenge. Par ek baat batao, samne wali distributor 4% zyada scheme de rahe hain detergent pe. Tum kuch match kar sakte ho kya? Nahi toh fir mere ko bhi thoda problem hoga.\nMain aaj shaam manager se puch ke batata hu aapko. At least 2% extra try karunga. Delivery Monday 28th December ko karwane ka try karta hu.\nHaan, subah Monday bhej dena mere ko. Par pehle mujhe final rate WhatsApp kar dena, jisse main bhi mere mind me bhi clear rahe ki mere ko karna kya hai aur kaise proceed karna hai.",
+        "language_detected": "hinglish",
+        "client_name": "Agarwal ji",
+        "visit_type": "store visit",
+        "summary": "The visitor visited Agarwal ji's shop to take a new stock order and follow up on a pending payment. Agarwal ji promised to clear the pending bill of 18000 rupees by Saturday, 26th December, due to current tight cash flow. He also placed an order for 25 cartons of Chai Patti and 12 boxes of detergent, but raised an objection that a competing distributor is offering a 4% higher scheme on detergent and asked if this can be matched. The visitor promised to check with the manager and try to offer at least 2% extra, with delivery targeted for Monday, 28th December.",
+        "promises": [
+          "Host promised to clear pending bill of 18000 rupees by Saturday, 26th December",
+          "Visitor promised to check with manager regarding matching competitor scheme and try to offer at least 2% extra",
+          "Visitor promised to share final rate on WhatsApp on Monday morning and attempt delivery on Monday, 28th December"
+        ],
+        "host_promises": [
+          "To clear pending bill of 18000 rupees by Saturday, 26th December"
+        ],
+        "visitor_promises": [
+          "To check with manager regarding matching competitor scheme and try to offer at least 2% extra",
+          "To share final rate on WhatsApp on Monday morning and attempt delivery on Monday, 28th December"
+        ],
+        "speaker_turns": [
+          {
+            "speaker": "Visitor",
+            "text": "Namaste Agarwal ji, kaise ho? Aaj naye stock ka puchna tha. Pichla wala bhi payment pending hua hai aapka."
+          },
+          {
+            "speaker": "Host",
+            "text": "Haan beta, aao na. Suno, pichla jo 18000 rupees the na, uska bill hai. To woh abhi Saturday 26th December tak bhej dunga main tumhe. Abhi yaar thoda cash flow manda chal raha hai, to samajh jao thoda."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Theek hai, koi baat nahi. Order mein is hafte ho gaya ya agle hafte?"
+          },
+          {
+            "speaker": "Host",
+            "text": "Haan, mujhe 25 cartons chay patti de do, daal do aur 12 boxes detergent ke bhi chalenge. Par ek baat batao, samne wali distributor 4% zyada scheme de rahe hain detergent pe. Tum kuch match kar sakte ho kya? Nahi toh fir mere ko bhi thoda problem hoga."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Main aaj shaam manager se puch ke batata hu aapko. At least 2% extra try karunga. Delivery Monday 28th December ko karwane ka try karta hu."
+          },
+          {
+            "speaker": "Host",
+            "text": "Haan, subah Monday bhej dena mere ko. Par pehle mujhe final rate WhatsApp kar dena, jisse main bhi mere mind me bhi clear rahe ki mere ko karna kya hai aur kaise proceed karna hai."
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [
+          {
+            "item": "Chai Patti",
+            "qty": "25 cartons"
+          },
+          {
+            "item": "Detergent",
+            "qty": "12 boxes"
+          }
+        ],
+        "risks_or_objections": [
+          "Pending payment of 18000 rupees due to tight cash flow",
+          "Competing distributor offering 4% higher scheme on detergent"
+        ],
+        "next_action": "Check with manager regarding detergent scheme, share final rate on WhatsApp, and process delivery",
+        "due_date": "2026-12-28",
+        "sentiment": "neutral",
+        "confidence_flags": [],
+        "follow_up_message_hi_en": "Namaste Agarwal ji, detergent scheme aur order ke baare me manager se baat karke final rate Monday subah WhatsApp par share kar dunga, aur delivery Monday 28th December ko karwane ki koshish rahegi.",
+        "follow_up_message_en": "Hello Agarwal ji, I will discuss the detergent scheme with my manager, share the final rate on WhatsApp on Monday morning, and target delivery for Monday, 28th December.",
+        "previous_visit_context": {
+          "is_revisit": false,
+          "visit_number": 1,
+          "last_visited": null,
+          "last_summary": null,
+          "previous_promises": [],
+          "previous_risks": [],
+          "previous_sentiment": null
+        }
+      }
+    },
+    {
+      "clip_id": "clip_10",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.11.00 PM (1).mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 4.05,
+      "visit_id": "visit_55fd7747",
+      "output": {
+        "id": "visit_55fd7747",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:55:31",
+        "host_key": "rajesh-verma",
+        "role": "general",
+        "transcript": "Okay, site survey to complete ho gaya hai, jo Verma automobile workshop pe tha, usme maine kar diya hai aur jo Rajinder Nagar wala client hai na Rajesh Verma, uski Hyundai Creta ka jo upper frontal bumper hai aur jo right headlight hai, wo thodi damaged hai. Koi dikkat nahi minor accident hi hua tha. Maine aise claim number jo hai 4821 wala, us pe end kar diya hai aur waise photos aur chassis number wo verify kar liye hai, koi dikkat ki baat nahi hai. Workshop wale ne bola hai ki final repair estimate karke abhi, abhi to ready nahi hai but wo bata dega, jab bhi banega tab mere ko bhej dega. Aur FIR copy aur license driving license hai, wo client ne submit nahi kiya hai, to ye risk rahega ki bina police report ke settlement delay ho sakta hai. To mujhe client ko document checklist bhejni hai aur workshop pe revised quote bhi dena hai, jisse hum aage continue kar sake aur aage ka plan ready karke client ko bhi happy rakh sake.",
+        "language_detected": "hinglish",
+        "client_name": "Rajesh Verma",
+        "visit_type": "survey_and_repair_update",
+        "summary": "Site survey for Verma Automobile workshop is complete. For client Rajesh Verma's Hyundai Creta, upper frontal bumper and right headlight are damaged due to a minor accident. Claim number 4821 has been entered. Photos and chassis numbers are verified. The workshop will share the final repair estimate later. FIR copy and driving license have not been submitted by the client yet, which poses a risk of settlement delay.",
+        "promises": [
+          "Workshop will share final repair estimate once ready",
+          "Client needs to submit FIR copy and driving license"
+        ],
+        "host_promises": [],
+        "visitor_promises": [
+          "Workshop will share final repair estimate once ready"
+        ],
+        "speaker_turns": [
+          {
+            "speaker": "Visitor",
+            "text": "Okay, site survey to complete ho gaya hai, jo Verma automobile workshop pe tha, usme maine kar diya hai aur jo Rajinder Nagar wala client hai na Rajesh Verma, uski Hyundai Creta ka jo upper frontal bumper hai aur jo right headlight hai, wo thodi damaged hai. Koi dikkat nahi minor accident hi hua tha. Maine aise claim number jo hai 4821 wala, us pe end kar diya hai aur waise photos aur chassis number wo verify kar liye hai, koi dikkat ki baat nahi hai."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Workshop wale ne bola hai ki final repair estimate karke abhi, abhi to ready nahi hai but wo bata dega, jab bhi banega tab mere ko bhej dega. Aur FIR copy aur license driving license hai, wo client ne submit nahi kiya hai, to ye risk rahega ki bina police report ke settlement delay ho sakta hai. To mujhe client ko document checklist bhejni hai aur workshop pe revised quote bhi dena hai, jisse hum aage continue kar sake aur aage ka plan ready karke client ko bhi happy rakh sake."
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [],
+        "risks_or_objections": [
+          "FIR copy and driving license not submitted by the client yet",
+          "Risk of settlement delay without police report"
+        ],
+        "next_action": "Send document checklist to client and obtain revised quote from the workshop",
+        "due_date": null,
+        "sentiment": "neutral",
+        "confidence_flags": [],
+        "follow_up_message_hi_en": "Hi Rajesh ji, site survey complete ho gaya hai Hyundai Creta ke liye (Claim #4821). Workshop final estimate bhejega. Please apni FIR copy aur driving license jald se jald submit kar dein taaki settlement mein delay na ho.",
+        "follow_up_message_en": "Hi Rajesh, the site survey for your Hyundai Creta (Claim #4821) is complete. The workshop will share the final repair estimate soon. Please submit your FIR copy and driving license at the earliest to avoid any delay in settlement.",
+        "previous_visit_context": {
+          "is_revisit": false,
+          "visit_number": 1,
+          "last_visited": null,
+          "last_summary": null,
+          "previous_promises": [],
+          "previous_risks": [],
+          "previous_sentiment": null
+        }
+      }
+    },
+    {
+      "clip_id": "clip_11",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.11.00 PM (2).mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 5.59,
+      "visit_id": "visit_7649a023",
+      "output": {
+        "id": "visit_7649a023",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:55:38",
+        "host_key": null,
+        "role": "general",
+        "transcript": "",
+        "language_detected": "hinglish",
+        "client_name": null,
+        "visit_type": "follow_up",
+        "summary": "Visitor discussed pending payment and upcoming order with the station client. Client mentioned tight financial situation and promised to clear dues soon. Order and remaining payment will be dispatched next week when the delivery vehicle departs. Visitor needs to verify the pending balance and follow up.",
+        "promises": [
+          "Send pending payment and order next week"
+        ],
+        "host_promises": [
+          "Send pending payment and order next week when the vehicle leaves"
+        ],
+        "visitor_promises": [
+          "Check client's pending balance and call back"
+        ],
+        "speaker_turns": [
+          {
+            "speaker": "Visitor",
+            "text": "Are haan, wo station wale bhaiya se mil ke aana hai. Unki purani payment bhi baaki hai. Unhone bola thoda tight chal raha hai toh kuch time me bhej denge. Maal bhi chahiye tha unhe, toh bole bas wo jo usual wala sab kuch bhejna hai wahi next week tak jab gaadi niklegi tab bhej dena. Mujhe check bhi karna hai unka balance kitna pending hai aur phir call back karenge."
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [],
+        "risks_or_objections": [
+          "Payment is currently tight on the client's end"
+        ],
+        "next_action": "Check pending balance and call back the client",
+        "due_date": "2026-12-27",
+        "sentiment": "neutral",
+        "confidence_flags": [
+          "Client name not mentioned in transcript",
+          "Specific quantities or amounts not mentioned",
+          "Client name not clearly heard"
+        ],
+        "follow_up_message_hi_en": "Hi, station wale bhaiya se baat ho gayi hai. Next week gaadi ke sath payment aur order bhej denge. Main balance check karke update karta hoon.",
+        "follow_up_message_en": "Hi, spoke with the station client. They will send the pending payment and order next week when the vehicle dispatches. I will check the balance and update you.",
+        "previous_visit_context": null
+      }
+    },
+    {
+      "clip_id": "clip_12",
+      "file_name": "WhatsApp Audio 2026-12-20 at 3.11.01 PM.mp4",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_seconds": 3.25,
+      "visit_id": "visit_e2a11b90",
+      "output": {
+        "id": "visit_e2a11b90",
+        "visitor_id": "usr_361a9603-9",
+        "visitor_name": "Rahul Verma",
+        "created_at": "2026-12-20T09:55:43",
+        "host_key": "gupta-kirana-mart",
+        "role": "general",
+        "transcript": "Yaar Gupta Kirana Mart pe kaafi garam mahol chal raha hai aaj. Pichli delivery ke 6 boxes biscuit ke toot-foot gaye the aur abhi tak credit note nahi mila hai. Gupta ji seedhe bol rahe hain agar replacement nahi hui toh next month wo competitor brand shift kar denge. Aur maine unko promise kiya tha Monday 21 December tak 6 boxes ka replacement dispatch karwa aur 4500 ka credit note raise karwa dunga. Koi naya order nahi diya unhone aaj aur urgent basis pe warehouse team ko escalate karke replacement confirm karna padega hame.",
+        "language_detected": "hinglish",
+        "client_name": "Gupta Kirana Mart",
+        "visit_type": "complaint_and_replacement_visit",
+        "summary": "Gupta Kirana Mart is upset because 6 boxes of biscuits from the previous delivery were damaged and they haven't received the credit note yet. Gupta Ji threatened to switch to a competitor brand next month if replacement isn't done. The visitor promised to dispatch 6 replacement boxes and raise a credit note of 4500 by Monday, December 21. No new order was placed today.",
+        "promises": [
+          "Dispatch 6 boxes of replacement biscuits by Monday, December 21",
+          "Raise credit note worth 4500 by Monday, December 21"
+        ],
+        "host_promises": [],
+        "visitor_promises": [
+          "Dispatch 6 boxes of replacement biscuits by Monday, December 21",
+          "Raise credit note worth 4500 by Monday, December 21"
+        ],
+        "speaker_turns": [
+          {
+            "speaker": "Visitor",
+            "text": "Yaar Gupta Kirana Mart pe kaafi garam mahol chal raha hai aaj. Pichli delivery ke 6 boxes biscuit ke toot-foot gaye the aur abhi tak credit note nahi mila hai."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Gupta ji seedhe bol rahe hain agar replacement nahi hui toh next month wo competitor brand shift kar denge."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Aur maine unko promise kiya tha Monday 21 December tak 6 boxes ka replacement dispatch karwa aur 4500 ka credit note raise karwa dunga."
+          },
+          {
+            "speaker": "Visitor",
+            "text": "Koi naya order nahi diya unhone aaj aur urgent basis pe warehouse team ko escalate karke replacement confirm karna padega hame."
+          }
+        ],
+        "speaker_mode": "diarized",
+        "duration_seconds": null,
+        "order_items": [],
+        "risks_or_objections": [
+          "6 boxes of biscuits were damaged in previous delivery",
+          "Credit note for damaged goods pending",
+          "Threatened to switch to competitor brand if replacement is delayed"
+        ],
+        "next_action": "Escalate to warehouse team to dispatch 6 replacement boxes and raise credit note",
+        "due_date": "2026-12-21",
+        "sentiment": "negative",
+        "confidence_flags": [],
+        "follow_up_message_hi_en": "Hi Gupta Ji, aapke 6 damaged biscuit boxes ka replacement aur 4500 ka credit note Monday (21st Dec) tak process ho jayega. Sorry for the inconvenience.",
+        "follow_up_message_en": "Hi Gupta Ji, your replacement for 6 damaged biscuit boxes and the credit note of 4500 will be processed by Monday, 21st Dec. Sorry for the inconvenience.",
+        "previous_visit_context": {
+          "is_revisit": false,
+          "visit_number": 1,
+          "last_visited": null,
+          "last_summary": null,
+          "previous_promises": [],
+          "previous_risks": [],
+          "previous_sentiment": null
+        }
+      }
+    }
+  ]
+}
