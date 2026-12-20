@@ -1,0 +1,31 @@
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+.vite/
+*.log
+
+# Temp audio uploads (keep sample_data/ tracked)
+backend/uploads/
+*.tmp
+*.temp
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
