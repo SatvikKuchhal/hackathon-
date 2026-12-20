@@ -96,12 +96,17 @@ function getGroqKeyPool(env) {
   return Array.from(new Set(list));
 }
 
+function getGroqProxyUrl(env) {
+  const url = String(env?.GROQ_PROXY_URL || "").trim().replace(/\/+$/, "");
+  return /^https?:\/\//i.test(url) ? url : "";
+}
+
 function getActiveProvider(env) {
   const pref = String(env.AI_PROVIDER || "groq").trim().toLowerCase();
-  const hasGroq = getGroqKeyPool(env).length > 0;
+  const hasGroq = getGroqKeyPool(env).length > 0 || Boolean(getGroqProxyUrl(env));
   const hasGemini = validKey(env.GEMINI_API_KEY);
   if (pref === "gemini" && hasGemini) return "gemini";
-  if (hasGroq) return "groq";
+  if (hasGroq) return getGroqProxyUrl(env) && !getGroqKeyPool(env).length ? "groq-proxy" : "groq";
   if (hasGemini) return "gemini";
   return "none";
 }
@@ -567,6 +572,45 @@ function buildUserPrompt({ transcript, roleHint, segments, durationSeconds, incl
 // AI Providers
 // ---------------------------------------------------------------------------
 
+async function callGroqWhisperProxy(audioFile, proxyUrl) {
+  const form = new FormData();
+  form.append("file", audioFile, audioFile.name || "recording.webm");
+  form.append("model", "whisper-large-v3-turbo");
+  form.append("response_format", "verbose_json");
+  form.append(
+    "prompt",
+    "Hinglish field sales and survey conversation in India between a Visitor and a Host. Terms: kirana, carton, GST, UPI, invoice, payment pending, discount, competitor, doctor, clinic, samples, policy, claim ID, survey, rupees."
+  );
+  const res = await fetch(`${proxyUrl}/api/transcribe`, { method: "POST", body: form });
+  if (!res.ok) throw new Error(`Groq Proxy Whisper HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
+  const data = await res.json();
+  return {
+    text: String(data.text || "").trim(),
+    duration_seconds: data.duration ?? null,
+    segments: (data.segments || []).map((s) => ({
+      start: s.start,
+      end: s.end,
+      text: String(s.text || "").trim(),
+    })),
+  };
+}
+
+async function callGroqChatProxy(userPrompt, proxyUrl) {
+  const res = await fetch(`${proxyUrl}/api/chat-json`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "llama-3.3-70b-versatile",
+      temperature: 0.0,
+      system: SYSTEM_PROMPT,
+      user: userPrompt,
+    }),
+  });
+  if (!res.ok) throw new Error(`Groq Proxy Chat HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
+  const data = await res.json();
+  return extractJsonObj(data.choices[0].message.content);
+}
+
 async function callGroqWhisper(audioFile, keyPool) {
   const keys = Array.isArray(keyPool) ? keyPool : [keyPool];
   let lastErr = null;
@@ -801,17 +845,19 @@ async function handleAnalyze(request, env, user) {
   }
 
   const groqPool = getGroqKeyPool(env);
+  const groqProxyUrl = getGroqProxyUrl(env);
+  const hasGroq = groqPool.length > 0 || Boolean(groqProxyUrl);
   const chain = [];
   const pref = String(env.AI_PROVIDER || "groq").trim().toLowerCase();
   if (pref === "gemini") {
     if (validKey(env.GEMINI_API_KEY)) chain.push("gemini");
-    if (groqPool.length) chain.push("groq");
+    if (hasGroq) chain.push("groq");
   } else {
-    if (groqPool.length) chain.push("groq");
+    if (hasGroq) chain.push("groq");
     if (validKey(env.GEMINI_API_KEY)) chain.push("gemini");
   }
   if (!chain.length) {
-    return jsonResp({ detail: "No GROQ_API_KEY/GROQ_KEYS or GEMINI_API_KEY configured on Worker secrets." }, 503);
+    return jsonResp({ detail: "No GROQ_KEYS/GROQ_PROXY_URL or GEMINI_API_KEY configured." }, 503);
   }
 
   let lastErr = null;
@@ -837,7 +883,9 @@ async function handleAnalyze(request, env, user) {
     try {
       if (provider === "groq") {
         if (hasAudio && !capturedTranscript) {
-          const stt = await callGroqWhisper(audioFile, groqPool);
+          const stt = groqPool.length
+            ? await callGroqWhisper(audioFile, groqPool)
+            : await callGroqWhisperProxy(audioFile, groqProxyUrl);
           capturedTranscript = stt.text;
           capturedSegments = stt.segments;
           capturedDuration = stt.duration_seconds;
@@ -850,7 +898,9 @@ async function handleAnalyze(request, env, user) {
           durationSeconds: capturedDuration,
           includeTranscript: false,
         });
-        parsed = await callGroqChat(prompt, groqPool);
+        parsed = groqPool.length
+          ? await callGroqChat(prompt, groqPool)
+          : await callGroqChatProxy(prompt, groqProxyUrl);
         break;
       }
 
@@ -978,6 +1028,7 @@ export default {
         auth: Boolean(env.AUTH_SECRET),
         provider: getActiveProvider(env),
         groq_keys_configured: getGroqKeyPool(env).length,
+        groq_proxy_enabled: Boolean(getGroqProxyUrl(env)),
       });
     }
 
