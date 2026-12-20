@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard,
+  CalendarDays,
   Users,
   Store,
   LogOut,
@@ -17,7 +18,8 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import BrandMark from './BrandMark.jsx';
-import HostBriefDrawer from './HostBriefDrawer.jsx';
+import ClientDetailWindow from './ClientDetailWindow.jsx';
+import ActivityCalendar from './ActivityCalendar.jsx';
 import VisitReportView from './VisitReportView.jsx';
 import { RoleBadge, SentimentBadge, TrendBadge } from './StatusBadge.jsx';
 import { api } from '../lib/api.js';
@@ -28,7 +30,7 @@ import {
 } from '../lib/format.js';
 
 export default function ManagerPortal({ user, onLogout }) {
-  const [tab, setTab] = useState('overview'); // overview | team | clients
+  const [tab, setTab] = useState('overview'); // overview | calendar | team | clients
   const [summary, setSummary] = useState(null);
   const [visits, setVisits] = useState([]);
   const [hosts, setHosts] = useState([]);
@@ -172,6 +174,7 @@ export default function ManagerPortal({ user, onLogout }) {
           <nav className="inline-flex items-center rounded-xl bg-ink-100 p-1 text-xs font-medium">
             {[
               { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+              { id: 'calendar', label: 'Calendar', icon: CalendarDays },
               { id: 'team', label: 'Team', icon: Users },
               { id: 'clients', label: 'Clients', icon: Store },
             ].map((item) => {
@@ -522,6 +525,19 @@ export default function ManagerPortal({ user, onLogout }) {
               )}
             </div>
           </>
+        ) : tab === 'calendar' ? (
+          <ActivityCalendar
+            visits={visits}
+            title="Team Visit Calendar"
+            subtitle="Track daily visit volume and every upcoming or overdue follow-up across your field team."
+            showAgentFilter
+            agents={visitors}
+            selectedAgentId={selectedVisitorId}
+            onAgentChange={(id) => setSelectedVisitorId(id)}
+            showVisitorName
+            onSelectVisit={(visit) => setModalVisit(visit)}
+            onOpenClient={(key) => setDrawerHostKey(key)}
+          />
         ) : tab === 'team' ? (
           <div className="space-y-5">
             <div>
@@ -670,8 +686,8 @@ export default function ManagerPortal({ user, onLogout }) {
         )}
       </main>
 
-      {/* Host Timeline Drawer */}
-      <HostBriefDrawer
+      {/* Client Detail Window (with timeline & personalized calendar) */}
+      <ClientDetailWindow
         hostKey={drawerHostKey}
         perspective="manager"
         onClose={() => setDrawerHostKey(null)}

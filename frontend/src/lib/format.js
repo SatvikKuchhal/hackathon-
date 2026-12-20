@@ -104,3 +104,89 @@ export function isDueSoonOrOverdue(dueDate) {
   const diffDays = (d.getTime() - Date.now()) / (1000 * 60 * 60 * 24);
   return diffDays <= 7;
 }
+
+export function getTodayKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function toDateKey(value) {
+  if (!value) return null;
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    return value.trim();
+  }
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function formatMonthYear(year, monthIndex) {
+  const d = new Date(year, monthIndex, 1);
+  return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+}
+
+export function formatDateKeyLong(dateKey) {
+  if (!dateKey) return '—';
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  return dt.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function getMonthCalendarCells(year, monthIndex) {
+  const firstDay = new Date(year, monthIndex, 1);
+  const startWeekday = firstDay.getDay(); // 0 = Sun
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const daysInPrevMonth = new Date(year, monthIndex, 0).getDate();
+
+  const cells = [];
+
+  for (let i = startWeekday - 1; i >= 0; i -= 1) {
+    const day = daysInPrevMonth - i;
+    const prevDate = new Date(year, monthIndex - 1, day);
+    cells.push({
+      dateKey: toDateKey(prevDate),
+      day,
+      inCurrentMonth: false,
+    });
+  }
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const curDate = new Date(year, monthIndex, day);
+    cells.push({
+      dateKey: toDateKey(curDate),
+      day,
+      inCurrentMonth: true,
+    });
+  }
+
+  while (cells.length % 7 !== 0) {
+    const nextDay = cells.length - (startWeekday + daysInMonth) + 1;
+    const nextDate = new Date(year, monthIndex + 1, nextDay);
+    cells.push({
+      dateKey: toDateKey(nextDate),
+      day: nextDay,
+      inCurrentMonth: false,
+    });
+  }
+
+  return cells;
+}
+
+export function getDueStatus(dateKey) {
+  if (!dateKey) return 'none';
+  const today = getTodayKey();
+  if (dateKey < today) return 'overdue';
+  if (dateKey === today) return 'today';
+  return 'upcoming';
+}

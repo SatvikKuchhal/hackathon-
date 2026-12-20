@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Mic,
   Store,
+  CalendarDays,
   LogOut,
   Search,
   Calendar,
@@ -14,7 +15,8 @@ import {
 import BrandMark from './BrandMark.jsx';
 import RecorderPanel from './RecorderPanel.jsx';
 import VisitReportView from './VisitReportView.jsx';
-import HostBriefDrawer from './HostBriefDrawer.jsx';
+import ClientDetailWindow from './ClientDetailWindow.jsx';
+import ActivityCalendar from './ActivityCalendar.jsx';
 import { RoleBadge, SentimentBadge, TrendBadge } from './StatusBadge.jsx';
 import { api } from '../lib/api.js';
 import {
@@ -32,8 +34,9 @@ const HOST_FILTERS = [
 ];
 
 export default function VisitorPortal({ user, onLogout }) {
-  const [tab, setTab] = useState('record'); // record | hosts
+  const [tab, setTab] = useState('record'); // record | hosts | calendar
   const [hosts, setHosts] = useState([]);
+  const [visits, setVisits] = useState([]);
   const [activeVisit, setActiveVisit] = useState(null);
   const [loadingData, setLoadingData] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
@@ -50,6 +53,7 @@ export default function VisitorPortal({ user, onLogout }) {
       const nextHosts = Array.isArray(hostsRes?.hosts) ? hostsRes.hosts : [];
       const nextVisits = Array.isArray(visitsRes?.visits) ? visitsRes.visits : [];
       setHosts(nextHosts);
+      setVisits(nextVisits);
       setActiveVisit((prev) => {
         if (prev && nextVisits.some((v) => v.id === prev.id)) return prev;
         return nextVisits[0] || null;
@@ -75,6 +79,7 @@ export default function VisitorPortal({ user, onLogout }) {
     try {
       const created = await api.analyzeVisit({ audioFile, transcript, roleHint });
       setActiveVisit(created);
+      setVisits((prev) => [created, ...prev]);
       const hostsRes = await api.getHosts();
       setHosts(Array.isArray(hostsRes?.hosts) ? hostsRes.hosts : []);
       return true;
@@ -98,6 +103,7 @@ export default function VisitorPortal({ user, onLogout }) {
       const nextHosts = Array.isArray(hostsRes?.hosts) ? hostsRes.hosts : [];
       const nextVisits = Array.isArray(visitsRes?.visits) ? visitsRes.visits : [];
       setHosts(nextHosts);
+      setVisits(nextVisits);
       setActiveVisit(nextVisits[0] || null);
     } catch (err) {
       setError(err.message || 'Could not delete this visit.');
@@ -156,12 +162,25 @@ export default function VisitorPortal({ user, onLogout }) {
               }`}
             >
               <Store className="w-3.5 h-3.5" />
-              <span>My Clients</span>
+              <span className="hidden sm:inline">My Clients</span>
+              <span className="sm:hidden">Clients</span>
               {hosts.length > 0 && (
                 <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-ink-100 text-[10px] font-semibold text-ink-600 tabular-nums">
                   {hosts.length}
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('calendar')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition ${
+                tab === 'calendar'
+                  ? 'bg-white text-ink-900 shadow-subtle'
+                  : 'text-ink-500 hover:text-ink-800'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>Calendar</span>
             </button>
           </nav>
 
@@ -247,6 +266,24 @@ export default function VisitorPortal({ user, onLogout }) {
               </div>
             )}
           </>
+        ) : tab === 'calendar' ? (
+          loadingData ? (
+            <div className="py-16 flex items-center justify-center gap-2 text-xs text-ink-400">
+              <Loader2 className="w-4 h-4 animate-spin text-brand-600" />
+              Loading your calendar...
+            </div>
+          ) : (
+            <ActivityCalendar
+              visits={visits}
+              title="My Visit Calendar"
+              subtitle="Track how many visits you completed each day and never miss a promised follow-up."
+              onSelectVisit={(visit) => {
+                setActiveVisit(visit);
+                setTab('record');
+              }}
+              onOpenClient={(key) => setDrawerHostKey(key)}
+            />
+          )
         ) : (
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -389,7 +426,7 @@ export default function VisitorPortal({ user, onLogout }) {
         )}
       </main>
 
-      <HostBriefDrawer
+      <ClientDetailWindow
         hostKey={drawerHostKey}
         perspective="visitor"
         onClose={() => setDrawerHostKey(null)}
